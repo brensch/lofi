@@ -2,9 +2,12 @@ use lofi_core::event::{EventQueue, ScheduledEvent, Section};
 use lofi_core::mesh::wire::MeshMessage;
 use lofi_core::mesh::{SyncEngine, SyncQuality};
 use lofi_core::music::arrangement::{Arrangement, Role, RolePlan, BARS_PER_PHRASE, ROLES};
+use lofi_core::music::fx::{Glue, Highpass};
 use lofi_core::music::kit::kit_for;
+use lofi_core::music::score::{self, ScoreCtx};
 use lofi_core::music::{
-    color, render_role, signature_for, BeatCtx, Lowpass, PackedCatalog, AI_CATALOG,
+    color, render_role, signature_for, BeatCtx, BeatEvolution, ElementKind, LoopScene, Lowpass,
+    PackedCatalog, Session, SymbolicScene, AI_CATALOG,
 };
 use lofi_core::transport::Transport;
 use lofi_core::{Micros, NodeId};
@@ -17,7 +20,10 @@ pub const DEFAULT_SAMPLE_RATE: u32 = 48_000;
 const TICKS_PER_BAR: i64 = 384;
 /// Master lowpass cutoff — rolls off the highs for the lofi tone.
 const LOWPASS_HZ: f32 = 3_600.0;
-const BASS_LOWPASS_HZ: f32 = 360.0;
+const BASS_LOWPASS_HZ: f32 = 460.0;
+/// Carve the harmony and lead out of the kick/bass zone (symbolic engine).
+const COLOR_HIGHPASS_HZ: f32 = 130.0;
+const MOTIF_HIGHPASS_HZ: f32 = 140.0;
 /// Peak headroom when converting the f32 mix to i16.
 const OUTPUT_AMPLITUDE: f32 = 18_000.0;
 
@@ -29,6 +35,17 @@ const EVENT_CAPACITY: usize = 16;
 pub enum ArpDirection {
     Up,
     Down,
+}
+
+/// Which composer drives the audible path.
+///
+/// `Symbolic` is the product default: every note exists as data before it
+/// touches a sample (see `docs/SYMBOLIC_MUSIC.md`). `Loops` phase-locks the
+/// harvested stem scenes and remains selectable for A/B listening studies.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Engine {
+    Symbolic,
+    Loops,
 }
 
 /// A device's legacy musical identity. Panning/placement is a listener concern
@@ -58,32 +75,53 @@ pub struct Device {
     voice: DeviceVoice,
     sample_rate: u32,
     catalog: &'static PackedCatalog,
+    scene: LoopScene,
+    music_engine: Engine,
+    session: Session,
+    symbolic_scene: SymbolicScene,
     engine: SyncEngine,
     transport: Transport,
     section: Section,
     seed: u64,
     events: EventQueue<EVENT_CAPACITY>,
     running: bool,
+    bass_flourish_phrase: i64,
+    bass_flourish: Option<lofi_core::music::PackedElement>,
     lowpass: Lowpass,
     bass_lowpass: Lowpass,
+    color_highpass: Highpass,
+    motif_highpass: Highpass,
+    glue: Glue,
     lowpass_cutoff_hz: f32,
 }
 
 impl Device {
     pub fn new(id: NodeId, voice: DeviceVoice, transport: Transport, seed: u64) -> Self {
+        let session = Session::new(seed, &AI_CATALOG);
         Self {
             id,
             voice,
             sample_rate: DEFAULT_SAMPLE_RATE,
             catalog: &AI_CATALOG,
+            scene: AI_CATALOG
+                .loop_scene(seed)
+                .expect("catalog has no coherent loop scene"),
+            music_engine: Engine::Symbolic,
+            symbolic_scene: SymbolicScene::resolve(&AI_CATALOG, &session),
+            session,
             engine: SyncEngine::new(id),
             transport,
             section: Section::Groove,
             seed,
             events: EventQueue::new(),
             running: true,
+            bass_flourish_phrase: i64::MIN,
+            bass_flourish: None,
             lowpass: Lowpass::new(LOWPASS_HZ, DEFAULT_SAMPLE_RATE, 0.707),
             bass_lowpass: Lowpass::new(BASS_LOWPASS_HZ, DEFAULT_SAMPLE_RATE, 0.707),
+            color_highpass: Highpass::new(COLOR_HIGHPASS_HZ, DEFAULT_SAMPLE_RATE, 0.707),
+            motif_highpass: Highpass::new(MOTIF_HIGHPASS_HZ, DEFAULT_SAMPLE_RATE, 0.707),
+            glue: Glue::new(DEFAULT_SAMPLE_RATE),
             lowpass_cutoff_hz: LOWPASS_HZ,
         }
     }
@@ -92,6 +130,9 @@ impl Device {
         self.sample_rate = sample_rate.max(1);
         self.lowpass = Lowpass::new(self.lowpass_cutoff_hz, self.sample_rate, 0.707);
         self.bass_lowpass = Lowpass::new(BASS_LOWPASS_HZ, self.sample_rate, 0.707);
+        self.color_highpass = Highpass::new(COLOR_HIGHPASS_HZ, self.sample_rate, 0.707);
+        self.motif_highpass = Highpass::new(MOTIF_HIGHPASS_HZ, self.sample_rate, 0.707);
+        self.glue = Glue::new(self.sample_rate);
         self
     }
 
@@ -99,7 +140,29 @@ impl Device {
     pub fn with_catalog(mut self, catalog: &'static PackedCatalog) -> Self {
         assert!(catalog.is_valid(), "invalid sample catalogue");
         self.catalog = catalog;
+        self.scene = catalog
+            .loop_scene(self.seed)
+            .expect("catalog has no coherent loop scene");
+        self.session = Session::new(self.seed, catalog);
+        self.symbolic_scene = SymbolicScene::resolve(catalog, &self.session);
+        self.bass_flourish_phrase = i64::MIN;
+        self.bass_flourish = None;
         self
+    }
+
+    /// Select the composer driving the audible path.
+    pub fn with_engine(mut self, engine: Engine) -> Self {
+        self.music_engine = engine;
+        self
+    }
+
+    /// Switch the composer in place (used by the browser ABI).
+    pub fn set_engine(&mut self, engine: Engine) {
+        self.music_engine = engine;
+    }
+
+    pub const fn music_engine(&self) -> Engine {
+        self.music_engine
     }
 
     pub const fn id(&self) -> NodeId {
@@ -177,6 +240,9 @@ impl Device {
             }
             self.lowpass.reset();
             self.bass_lowpass.reset();
+            self.color_highpass.reset();
+            self.motif_highpass.reset();
+            self.glue.reset();
             return;
         }
 
@@ -189,18 +255,34 @@ impl Device {
             .tick_at(block_mesh)
             .div_euclid(TICKS_PER_BAR * BARS_PER_PHRASE);
         let arrangement = Arrangement::at(self.seed, roster.ids(), phrase);
+        let previous_arrangement = Arrangement::at(self.seed, roster.ids(), phrase - 1);
         let kit = kit_for(self.seed);
         let signature = signature_for(self.seed);
         let role_plan = RolePlan::for_module(roster.my_index(), roster.len());
         let output_trim = role_plan.output_trim();
-        let ctx = BeatCtx::new(
-            self.transport,
-            self.seed,
-            self.sample_rate,
-            arrangement.params,
-            kit,
-        )
-        .with_catalog(self.catalog);
+        if self.bass_flourish_phrase != phrase {
+            let bass_target = 24 + self.scene.key_class.min(11);
+            self.bass_flourish = self.catalog.nearest_note(
+                ElementKind::BassNote,
+                bass_target,
+                self.seed ^ (phrase as u64).wrapping_mul(0x9e37_79b9),
+            );
+            self.bass_flourish_phrase = phrase;
+        }
+        let bass_flourish = if arrangement.spotlight == Role::Low {
+            self.bass_flourish
+        } else {
+            None
+        };
+        let evolution = BeatEvolution {
+            previous: previous_arrangement.params,
+            current: arrangement.params,
+            phrase,
+            spotlight: arrangement.spotlight,
+        };
+        let ctx = BeatCtx::new(self.transport, self.scene)
+            .with_bass_flourish(bass_flourish)
+            .with_evolution(evolution);
 
         // The vibe's master lowpass; retune the biquad only when the vibe changes.
         let mut tone = signature.blend_tone(kit.tone);
@@ -208,6 +290,14 @@ impl Device {
         // Blend the kit's baseline air with the arrangement's `dust` feature so
         // "Dusty" audibly lifts the noise bed without swamping quieter vibes.
         tone.air *= arrangement.params.dust as f32 * 0.5 + 0.4;
+
+        let score_ctx = ScoreCtx {
+            transport: self.transport,
+            session: &self.session,
+            scene: &self.symbolic_scene,
+            evolution,
+            tone,
+        };
 
         let sr = self.sample_rate as Micros;
         for (ix, sample) in out.iter_mut().enumerate() {
@@ -218,15 +308,30 @@ impl Device {
             let mut dry = 0.0;
             for role in ROLES {
                 if role_plan.contains(role) {
-                    let contribution = render_role(role, mesh_us, ctx);
-                    dry += if role == Role::Low {
-                        self.bass_lowpass.process(contribution)
-                    } else {
-                        contribution
+                    let contribution = match self.music_engine {
+                        Engine::Symbolic => score::render_role(role, mesh_us, &score_ctx),
+                        Engine::Loops => render_role(role, mesh_us, ctx),
+                    };
+                    dry += match role {
+                        Role::Low => self.bass_lowpass.process(contribution),
+                        // Carving only applies to the symbolic composer; the
+                        // loop stems were mixed at the source.
+                        Role::Color if self.music_engine == Engine::Symbolic => {
+                            self.color_highpass.process(contribution)
+                        }
+                        Role::Motif if self.music_engine == Engine::Symbolic => {
+                            self.motif_highpass.process(contribution)
+                        }
+                        _ => contribution,
                     };
                 }
             }
-            let colored = color(dry * output_trim, mesh_us, self.sample_rate, tone);
+            let glued = if self.music_engine == Engine::Symbolic {
+                self.glue.process(dry)
+            } else {
+                dry
+            };
+            let colored = color(glued * output_trim, mesh_us, self.sample_rate, tone);
             let wet = self.lowpass.process(colored);
             *sample = (wet * OUTPUT_AMPLITUDE).clamp(i16::MIN as f32, i16::MAX as f32) as i16;
         }
@@ -248,7 +353,17 @@ impl Device {
             use lofi_core::event::EventAction;
             match event.action {
                 EventAction::SetSection(section) => self.section = section,
-                EventAction::SetSeed(seed) => self.seed = seed,
+                EventAction::SetSeed(seed) => {
+                    self.seed = seed;
+                    self.scene = self
+                        .catalog
+                        .loop_scene(seed)
+                        .expect("catalog has no coherent loop scene");
+                    self.session = Session::new(seed, self.catalog);
+                    self.symbolic_scene = SymbolicScene::resolve(self.catalog, &self.session);
+                    self.bass_flourish_phrase = i64::MIN;
+                    self.bass_flourish = None;
+                }
                 EventAction::SetTempo { bpm_milli } => {
                     self.transport = self.transport.retimed(root_us, bpm_milli)
                 }

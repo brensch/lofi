@@ -25,11 +25,18 @@ context, player graph, progress state, and counts for sources, buffers, gains,
 context resumes, suspends, and teardown. It copies a formatted JSON report
 suitable for attaching to a playback issue.
 
-Candidates come from `public/midi-study/manifest.json` and are heard once in a
-stable order. The ten prompts vary key, tempo, harmony, lead voice, and mood.
-The UI exposes only sequence, bar count, and tempo before the vote; prompt,
-candidate ID, seed, MIDI hash, and generator stay in the record without biasing
-the listener.
+Candidates come from a shuffled, curated profile deck spanning **both music
+engines**: loop-scene candidates and symbolic-composer candidates that passed
+every property gate and craft window in the overnight sweep
+(`tools/listen-qa/candidates.py`). Symbolic profiles share one contrast group,
+so consecutive trials always cross between the engines — every session is a
+blind head-to-head. `node tools/judgement-report.mjs` reports the per-engine
+like rates. Catalog analysis groups the two perceptually similar 80 BPM loop
+sources together, so consecutive trials must also cross between that group and
+the distinct 72 BPM source as well as changing rhythmic family. Across the deck, the engine compares half-time, double and
+sparse hats, open-hat pockets, kick variants, fills, swing, tone profiles,
+groove signatures, sampled bass-walk spotlights, and arrangement phases. The UI
+hides seed and profile data before the vote to avoid expectation bias.
 
 ## Records
 
@@ -45,10 +52,14 @@ Record IDs are idempotent. Retrying after a lost response cannot duplicate a
 vote. Pending local records retry when the page next opens, and the Export
 button provides a JSON backup.
 
-Each record includes the corpus and asset IDs, generator and MIDI hash, build
-revision, seed, tempo, sample rate, sequence, duration, verdict, tags, note,
-replay count, decision time, and actual listening duration. The corpus manifest
-and MIDI hash identify the exact symbolic source and sampled render.
+Each record includes the build revision, engine, seed, profile ID, source
+slot, starting phrase, tempo, sample rate, sequence, module count, duration,
+verdict, tags, note, replay count, decision time, and actual listening
+duration. For symbolic-source candidates the record also carries the corpus and
+asset IDs, generator, and MIDI hash. Build revision, engine, seed, starting
+phrase, and tempo reproduce a candidate from the matching catalogue and engine
+source; the corpus manifest and MIDI hash identify the exact symbolic source and
+sampled render.
 
 ## Analysis
 

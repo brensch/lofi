@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "catalog_sha256": "1e5c0ede2bea0e4d795bf60bfca752d94dea5026394b6746d8036c5eea747d82",
+  "catalog_sha256": "5f72271459f0fac3e2fbd3ce3ff693e3fb937a3c5f9fbd93101cc3375cddabab",
   "sources": [
     {
       "id": "orion-cc0",
@@ -19,26 +19,26 @@
         "aligned four-bar half-time excerpt",
         "mono downmix",
         "22.05 kHz resample",
-        "transient one-shot slicing and root tagging",
+        "role grouping from original aligned stems",
         "G.711 mu-law encoding"
       ],
-      "usage_note": "CC0 source recorded for reference"
+      "commercial_clearance": "CC0 source verified"
     },
     {
       "id": "planned-theme-a",
-      "usage_note": "local generated research material"
+      "commercial_clearance": "pending local-generation review"
     },
     {
       "id": "planned-theme-b",
-      "usage_note": "local generated research material"
+      "commercial_clearance": "pending local-generation review"
     },
     {
       "id": "planned-theme-c",
-      "usage_note": "local generated research material"
+      "commercial_clearance": "pending local-generation review"
     },
     {
       "id": "theme-1784192167-000-1c7b548b",
-      "usage_note": "local generated research material"
+      "commercial_clearance": "pending local-generation review"
     }
   ]
 }

@@ -15,7 +15,7 @@ pub struct Tone {
     pub air: f32,
 }
 
-/// A playback profile. All audible instruments come from `catalog.pack`.
+/// A production profile. All audible instruments come from `catalog.pack`.
 #[derive(Clone, Copy, Debug)]
 pub struct Kit {
     pub name: &'static str,

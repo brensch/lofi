@@ -24,14 +24,16 @@ pub mod fx;
 pub mod kit;
 pub mod progression;
 pub mod sample;
+pub mod score;
 pub mod theory;
 
 mod tables;
 
 pub use arrangement::{Arrangement, Codename, Feature, Role, RolePlan};
-pub use beat::{color, render_role, BeatCtx};
-pub use catalog::{ElementKind, PackedCatalog, PackedElement, AI_CATALOG};
+pub use beat::{color, render_role, BeatCtx, BeatEvolution};
+pub use catalog::{ElementKind, LoopScene, PackedCatalog, PackedElement, AI_CATALOG};
 pub use content::{signature_for, GrooveSignature, Motif, NoteEvent};
 pub use fx::Lowpass;
 pub use kit::{Kit, Tone};
-pub use sample::{render_sample, render_sample_pitched, Sample};
+pub use sample::{render_sample, render_sample_looped, render_sample_pitched, Sample};
+pub use score::{ScoreCtx, Session, SymbolicScene};

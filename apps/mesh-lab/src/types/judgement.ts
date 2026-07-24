@@ -1,5 +1,7 @@
 export type JudgementVerdict = "dislike" | "like";
 
+export type CandidateEngine = "loops" | "symbolic";
+
 export interface CandidateIdentity {
   assetId?: string;
   audioFile?: string;
@@ -8,6 +10,7 @@ export interface CandidateIdentity {
   buildRevision: string;
   corpusId?: string;
   durationMs: number;
+  engine: CandidateEngine;
   generator?: string;
   midiFile?: string;
   midiSha256?: string;

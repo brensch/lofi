@@ -2,7 +2,7 @@
 //!
 //! [`DisplayState`] is the data; [`Lcd`] is a 128x64 1-bpp framebuffer matching
 //! a cheap SSD1306 OLED. [`render`] rasterizes one into the other. Firmware
-//! sends the same `Lcd` bytes to the panel over I2C; the simulator draws the
+//! ships the same `Lcd` bytes to the panel over I2C; the simulator draws the
 //! same pixels on screen, so the lab view is faithful to the hardware.
 
 use lofi_core::music::{Codename, Feature, Role};

@@ -173,6 +173,7 @@ function isJudgement(value: unknown): value is Record<string, unknown> {
     && Number(candidate.durationMs) === Math.round((8 * 4 * 60_000) / Number(candidate.bpm))
     && Number(record.listenedMs) >= Number(candidate.durationMs)
     && candidate.nodeCount === 3
+    && (candidate.engine === undefined || candidate.engine === "loops" || candidate.engine === "symbolic")
     && (candidate.profileId === undefined || (typeof candidate.profileId === "string" && candidate.profileId.length <= 40))
     && (candidate.sourceSlot === undefined || (Number.isInteger(candidate.sourceSlot) && Number(candidate.sourceSlot) >= 0 && Number(candidate.sourceSlot) <= 9))
     && (candidate.assetId === undefined || (typeof candidate.assetId === "string" && candidate.assetId.length <= 80))

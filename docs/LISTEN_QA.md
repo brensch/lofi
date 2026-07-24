@@ -9,9 +9,28 @@ source-coherent stem-loop renderer. They do not transfer to the new runtime.
 Removing rendered compositions is an architectural correction, but it also
 changes every tonal voice and therefore requires a fresh listening baseline.
 
-The current candidate renders drums, bass, chord voicings, and melodies from
-short one-shots. All pitched events derive from one progression. The first
-required QA pass must establish:
+That failure reshaped the QA philosophy: classifier probability is no longer
+treated as evidence of quality. The symbolic engine is instead gated by
+instruments that measure craft directly — property gates over the exact
+symbolic score, and audio features compared against approved references. See
+[Symbolic engine QA](#symbolic-engine-qa) below.
+
+**Symbolic engine status (2026-07-23 overnight sweep): 48 seeds, 13 pass
+every property gate and craft window through the exact browser path. Human
+approval: pending.** The best candidate (seed 6) measures *closer to the
+approved production envelope than any loop-engine render* (corpus distance
+0.57 vs 0.62/0.80/1.16), every survivor locks the four-bar repetition
+stripe at 16 beats, and the loop engine itself fails the structure windows
+on two of its three scenes. Render cost is ~4 % of the realtime budget for
+a three-module worklet. The `/judge` deck now alternates eight gated
+symbolic candidates against the twelve loop profiles, blind. Full sweep
+detail: [docs/reports/2026-07-23-symbolic-overnight.md](reports/2026-07-23-symbolic-overnight.md).
+
+The current candidate uses source-coherent, grid-conformed stem scenes,
+transient-bounded drum hits, and deterministic eight-bar phrase evolution. On
+2026-07-16, seeds `0`, `1`, and `2` were each rendered for 96 seconds with five
+modules through the real `mesh-worklet.js` and `lofi_web.wasm` path. This covers
+the complete four-phrase macro arc.
 
 - bounded levels, headroom, clipping, and stereo balance;
 - exact mesh-aligned onsets and phrase changes;
@@ -21,6 +40,37 @@ required QA pass must establish:
 - distinct melodic contours across selectable signatures;
 - musical evolution across the complete four-phrase arc;
 - human preference against the retired stem-loop baseline.
+
+## Symbolic engine QA
+
+The symbolic composer is inspectable without ears, so its gates run in the
+symbolic domain first and the audio domain second:
+
+```sh
+# 1. The exact score as data: every note, velocity, and micro-delay.
+cargo run -p lofi-core --example score_dump -- <seed> 4 78000 > score.jsonl
+
+# 2. Property gates that name the failing bar and lane: backbeat integrity,
+#    chord-root basslines, diatonic approach tones, rest ratios, register
+#    separation, phrase evolution, pocket bounds, repitch limits.
+tools/listen-qa/symbolic_gates.py score.jsonl
+
+# 3. The browser-path render, measured: swing, rest ratio, scale consistency,
+#    band balance, four-bar repetition stripe, beat novelty — plus a visual
+#    report (mel spectrogram, self-similarity matrix, chromagram, onsets).
+tools/listen-qa/scorecard.py analyze mix.wav --bpm 78 --out report/
+
+# 4. Distance from the approved-reference corpus, and craft windows.
+tools/listen-qa/scorecard.py compare report/features.json corpus.json
+
+# The overnight driver runs all of the above per seed and ranks survivors.
+tools/listen-qa/candidates.py --seeds 0,1,2,... --corpus corpus.json
+```
+
+A symbolic candidate reaches the judge deck only when the property gates all
+hold, every craft window is met, and its corpus distance is comparable to the
+loop engine's own renders. Human listening on `/judge` remains the final
+authority; the deck now runs both engines blind, alternating between them.
 
 ## Reproduction
 

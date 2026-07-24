@@ -1,4 +1,4 @@
-//! Mesh time synchronization shared by the simulator and hardware experiments.
+//! Production mesh time synchronization.
 //!
 //! A leaderless, self-healing protocol that keeps a swarm of boxes on one
 //! musical timeline over a lossy, variable-latency ESP-NOW link, with no

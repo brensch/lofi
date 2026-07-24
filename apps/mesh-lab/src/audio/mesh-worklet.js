@@ -5,7 +5,7 @@ const TELEMETRY_HZ = 10;
 const NETWORK_POLL_HZ = 200;
 const PRE_ROLL_US = 2_000_000;
 const BLOCK_SMOOTHING = 1 - (1 - 0.004) ** 128;
-const WORKLET_VERSION = "2026.07.17.3";
+const WORKLET_VERSION = "2026.07.23.1";
 const PROCESS_TIMING_INTERVAL = 16;
 const LARGE_BOUNDARY_JUMP = 0.15;
 
@@ -18,6 +18,7 @@ class LofiProcessor extends AudioWorkletProcessor {
       this.seed = config.seed;
       this.bpmMilli = config.bpmMilli ?? 80_000;
       this.startPhrase = config.startPhrase ?? 0;
+      this.engine = config.engine === "loops" ? 1 : 0;
       this.telemetryEnabled = config.telemetry !== false;
       this.disposed = false;
       this.nodes = [];
@@ -89,6 +90,9 @@ class LofiProcessor extends AudioWorkletProcessor {
       this.bpmMilli,
       this.startPhrase,
     );
+    if (this.engine !== 0 && typeof exports.lofi_set_engine === "function") {
+      exports.lofi_set_engine(this.engine);
+    }
     this.nodes.push({
       id,
       instance,

@@ -60,12 +60,15 @@ This executes the actual AudioWorklet and one WASM instance per module,
 including the simulated mesh substrate and browser listener mix. See
 [Listen QA](docs/LISTEN_QA.md) for the automated and human acceptance gates.
 
-The current groove is sample-sequenced. A fixed 3.30 MiB pack supplies 202 short
-drum and pitched instrument one-shots. Bass, chord, and melody notes derive from
-one shared progression and compact rhythm/scale-degree signatures; generated
-songs and stem loops are not embedded. A bounded deterministic arrangement changes
-patterns, movement, motif activity, and tone every eight bars. No oscillator,
-allocator, filesystem, or mutable playback cursor runs in the audio path.
+The default groove is **symbolic**: every note and hit exists as data — lane,
+step, pitch, velocity, micro-delay — derived from `(seed, roster, mesh time)`
+before it touches a sample. Root-tagged one-shots from the fixed 5.95 MiB pack
+supply timbre only; harmony, basslines, comping, and motifs come from the
+`no_std` composer described in [Symbolic Music](docs/SYMBOLIC_MUSIC.md). The
+prior loop engine (source-coherent stem scenes) remains selectable for blinded
+A/B listening studies. No oscillator, allocator, or mutable playback cursor
+runs in the audio path, and the exact score of any session is dumpable as
+JSONL for property testing without listening.
 
 ## Hardware Direction
 
@@ -85,6 +88,7 @@ Next hardware milestones:
 - [Project Scope](docs/PROJECT_SCOPE.md)
 - [Mesh Sync](docs/MESH_SYNC.md)
 - [Hardware Portability](docs/HARDWARE_PORTABILITY.md)
+- [Symbolic Music](docs/SYMBOLIC_MUSIC.md)
 - [Music Engine](docs/MUSIC_ENGINE.md)
 - [Listen QA](docs/LISTEN_QA.md)
 - [AI Content Pipeline](docs/AI_CONTENT_PIPELINE.md)

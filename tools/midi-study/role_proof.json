@@ -1,0 +1,38 @@
+{
+  "id": "rain-window-role-proof",
+  "title": "Rain Window",
+  "bpm": 72,
+  "bars": 8,
+  "key": "D minor",
+  "scalePitchClasses": [0, 2, 4, 5, 7, 9, 10],
+  "chart": [
+    { "symbol": "Dm9", "root": 2, "pitchClasses": [0, 2, 4, 5, 9] },
+    { "symbol": "Gm9", "root": 7, "pitchClasses": [2, 5, 7, 9, 10] },
+    { "symbol": "C13", "root": 0, "pitchClasses": [0, 2, 4, 7, 9, 10] },
+    { "symbol": "Fmaj9", "root": 5, "pitchClasses": [0, 4, 5, 7, 9] },
+    { "symbol": "Dm9", "root": 2, "pitchClasses": [0, 2, 4, 5, 9] },
+    { "symbol": "Gm9", "root": 7, "pitchClasses": [2, 5, 7, 9, 10] },
+    { "symbol": "C13", "root": 0, "pitchClasses": [0, 2, 4, 7, 9, 10] },
+    { "symbol": "Fmaj9", "root": 5, "pitchClasses": [0, 4, 5, 7, 9] }
+  ],
+  "roles": [
+    {
+      "id": "harmony",
+      "seed": 2017407,
+      "programs": [0, 1, 2, 3, 4, 5, 6, 7],
+      "prompt": "Compose ONLY an eight-bar warm Rhodes chord accompaniment at 72 BPM in 4/4. One bar each: Dm9 | Gm9 | C13 | Fmaj9 | Dm9 | Gm9 | C13 | Fmaj9. Play restrained four-note jazz voicings in the middle register, with one or two syncopated chord attacks per bar and generous silence. No melody, no bass line, no drums, no percussion, and no other instruments. Output only the electric piano part."
+    },
+    {
+      "id": "bass",
+      "seed": 29033,
+      "programs": [32, 33, 34, 35, 36, 37, 38, 39],
+      "prompt": "Compose ONLY an eight-bar mellow upright bass line at 72 BPM in 4/4. Follow one bar each: Dm9 | Gm9 | C13 | Fmaj9 | Dm9 | Gm9 | C13 | Fmaj9. Clearly establish each chord root, use mostly roots, fifths, sevenths, and short stepwise approaches, and add one tasteful two-beat flourish in bar 8. Keep it monophonic, low, sparse, and pocketed with one to three notes per bar. No chords, no melody instrument, no drums, no percussion, and no other instruments. Output only the acoustic bass part."
+    },
+    {
+      "id": "melody",
+      "seed": 3017410,
+      "programs": [0, 1, 2, 3, 4, 5, 6, 7, 11, 12, 13, 14, 15, 24, 25, 26],
+      "prompt": "Compose ONLY an eight-bar sparse lo-fi electric-piano melody at 72 BPM in 4/4 over Dm9 | Gm9 | C13 | Fmaj9 | Dm9 | Gm9 | C13 | Fmaj9. Use notes from D natural minor, land on chord tones on strong beats, and write a memorable two-bar call answered in bars 3 and 4, then a subtle variation in bars 5 through 8. Use short syncopated phrases, held notes, and at least one full beat of rest in every bar. Keep it strictly monophonic in the middle register. No accompaniment, no chords, no bass, no drums, no percussion, and no other instruments. Output only the melody."
+    }
+  ]
+}

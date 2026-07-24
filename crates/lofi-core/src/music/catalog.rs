@@ -58,21 +58,6 @@ pub struct PackedElement {
     pub energy: u8,
 }
 
-/// One phase-aligned set of stems harvested from the same source performance.
-#[derive(Clone, Copy, Debug)]
-pub struct LoopScene {
-    pub source_hash: u32,
-    pub key_class: u8,
-    pub mode: u8,
-    pub kick: Option<PackedElement>,
-    pub snare: Option<PackedElement>,
-    pub hat: Option<PackedElement>,
-    pub bass: Option<PackedElement>,
-    pub melody: Option<PackedElement>,
-    pub harmony: Option<PackedElement>,
-    pub texture: Option<PackedElement>,
-}
-
 #[derive(Clone, Copy, Debug)]
 pub struct PackedCatalog {
     bytes: &'static [u8],
@@ -117,30 +102,6 @@ impl PackedCatalog {
             return None;
         }
         self.element(start + (selector % count as u64) as usize)
-    }
-
-    /// Select a coherent source and resolve all of its aligned loop stems.
-    /// This scans fixed metadata only when a device starts or changes seed.
-    pub fn loop_scene(&'static self, selector: u64) -> Option<LoopScene> {
-        let melody_count = self.len_for_kind(ElementKind::MelodyLoop);
-        let anchor = if melody_count > 0 {
-            self.choose(ElementKind::MelodyLoop, selector % melody_count as u64)?
-        } else {
-            self.choose(ElementKind::HarmonyLoop, selector)?
-        };
-        let source_hash = anchor.source_hash;
-        Some(LoopScene {
-            source_hash,
-            key_class: anchor.key_class,
-            mode: anchor.mode,
-            kick: self.matching_element(ElementKind::Kick, source_hash, 0),
-            snare: self.matching_element(ElementKind::Snare, source_hash, 0),
-            hat: self.matching_element(ElementKind::Hat, source_hash, 0),
-            bass: self.matching_loop(ElementKind::BassLoop, source_hash, 0),
-            melody: self.matching_loop(ElementKind::MelodyLoop, source_hash, 0),
-            harmony: self.matching_loop(ElementKind::HarmonyLoop, source_hash, 0),
-            texture: self.matching_loop(ElementKind::TextureLoop, source_hash, 0),
-        })
     }
 
     pub fn nearest_note(
@@ -202,30 +163,6 @@ impl PackedCatalog {
         })
     }
 
-    fn matching_loop(
-        &'static self,
-        kind: ElementKind,
-        source_hash: u32,
-        phase: u8,
-    ) -> Option<PackedElement> {
-        self.matching_element(kind, source_hash, phase)
-            .filter(|element| element.looped)
-    }
-
-    fn matching_element(
-        &'static self,
-        kind: ElementKind,
-        source_hash: u32,
-        phase: u8,
-    ) -> Option<PackedElement> {
-        let table = HEADER_SIZE + kind as usize * 4;
-        let start = self.u16(table) as usize;
-        let count = self.len_for_kind(kind);
-        (start..start + count)
-            .filter_map(|index| self.element(index))
-            .find(|element| element.source_hash == source_hash && element.phase == phase)
-    }
-
     fn u16(&self, offset: usize) -> u16 {
         let Some(bytes) = self.bytes.get(offset..offset + 2) else {
             return 0;
@@ -250,7 +187,7 @@ mod tests {
     use crate::music::sample::render_sample;
 
     #[test]
-    fn shipped_catalog_is_valid_and_substantial() {
+    fn bundled_catalog_is_valid_and_substantial() {
         assert!(AI_CATALOG.is_valid());
         assert!(AI_CATALOG.len() >= 100);
         assert!(AI_CATALOG.len_for_kind(ElementKind::Kick) >= 20);
@@ -291,33 +228,7 @@ mod tests {
     }
 
     #[test]
-    fn loop_scenes_never_mix_source_performances() {
-        for selector in 0..16 {
-            let scene = AI_CATALOG.loop_scene(selector).unwrap();
-            assert!(scene.kick.is_some());
-            assert!(scene.snare.is_some());
-            assert!(scene.hat.is_some());
-            assert!(scene.bass.is_some());
-            assert!(scene.texture.is_some());
-            assert!(scene.melody.is_some());
-            let elements = [
-                scene.kick,
-                scene.snare,
-                scene.hat,
-                scene.bass,
-                scene.melody,
-                scene.harmony,
-                scene.texture,
-            ];
-            assert!(elements
-                .into_iter()
-                .flatten()
-                .all(|element| element.source_hash == scene.source_hash));
-        }
-    }
-
-    #[test]
-    fn shipped_drum_attacks_are_aligned() {
+    fn bundled_drum_attacks_are_aligned() {
         for kind in [ElementKind::Kick, ElementKind::Snare, ElementKind::Hat] {
             for selector in 0..AI_CATALOG.len_for_kind(kind) {
                 let sample = AI_CATALOG.choose(kind, selector as u64).unwrap().sample;
@@ -342,7 +253,7 @@ mod tests {
     }
 
     #[test]
-    fn shipped_drum_hits_end_before_the_next_part() {
+    fn bundled_drum_hits_end_before_the_next_part() {
         for (kind, max_ms) in [
             (ElementKind::Kick, 450),
             (ElementKind::Snare, 400),
@@ -360,9 +271,7 @@ mod tests {
     }
 
     #[test]
-    fn shipped_loop_seams_are_quiet() {
-        use crate::music::sample::render_sample;
-
+    fn bundled_catalog_contains_no_rendered_music_loops() {
         for kind in [
             ElementKind::DrumLoop,
             ElementKind::BassLoop,
@@ -370,19 +279,11 @@ mod tests {
             ElementKind::HarmonyLoop,
             ElementKind::TextureLoop,
         ] {
-            for selector in 0..AI_CATALOG.len_for_kind(kind) {
-                let sample = AI_CATALOG.choose(kind, selector as u64).unwrap().sample;
-                let first = render_sample(&sample, 0.0).abs();
-                let last = render_sample(
-                    &sample,
-                    (sample.len() - 1) as f32 / sample.sample_rate() as f32,
-                )
-                .abs();
-                assert!(
-                    first < 0.002 && last < 0.002,
-                    "{kind:?} seam {first}/{last}"
-                );
-            }
+            assert_eq!(
+                AI_CATALOG.len_for_kind(kind),
+                0,
+                "{kind:?} is not a one-shot"
+            );
         }
     }
 }

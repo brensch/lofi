@@ -1,0 +1,72 @@
+[
+  {
+    "id": "rain-window",
+    "seed": 2017407,
+    "bpm": 74,
+    "key": "D minor",
+    "prompt": "A slow and relaxing lo-fi jazz trio piece at 74 BPM in D minor and 4/4, featuring warm Rhodes chords, an understated electric-piano melody, and upright bass. Use Dm9, Gm9, C13, and Fmaj9 harmony. Keep the melody sparse, conversational, and memorable with long rests. Do not include drums, percussion, vocals, strings, synthesizers, or sound effects."
+  },
+  {
+    "id": "nylon-morning",
+    "seed": 29033,
+    "bpm": 78,
+    "key": "G major",
+    "prompt": "A relaxed lo-fi jazz trio sketch at 78 BPM in G major and 4/4, featuring soft guitar phrases answered by muted electric piano over Gmaj9, Bm7, Am9, and D13, with woody acoustic bass. The lead uses syncopated small motifs and natural breathing space. Do not include drums, percussion, vocals, strings, or sound effects."
+  },
+  {
+    "id": "wurlitzer-pocket",
+    "seed": 29033,
+    "bpm": 76,
+    "key": "E minor",
+    "prompt": "A mellow neo-soul lo-fi trio piece at 76 BPM in E minor and 4/4, featuring worn Wurlitzer chords, soft jazz guitar melody, and electric bass. Build around Em9, A13, Dmaj9, and B7 altered, with a compact soulful lead and one expressive turnaround. Do not include drums, percussion, vocals, strings, or sound effects."
+  },
+  {
+    "id": "blue-stairwell",
+    "seed": 2017407,
+    "bpm": 70,
+    "key": "C minor",
+    "prompt": "A dark late-night lo-fi jazz trio piece at 70 BPM in C minor and 4/4, featuring felt piano chords, a simple bluesy piano top line, and sparse double bass over Cm9, Fm9, Abmaj7, and G7 flat nine. The melody repeats with a subtle answer and silence between phrases. Do not include drums, percussion, vocals, pads, strings, or sound effects."
+  },
+  {
+    "id": "vibraphone-walk",
+    "seed": 29033,
+    "bpm": 82,
+    "key": "B-flat major",
+    "prompt": "A playful but calm lo-fi jazz trio piece at 82 BPM in B-flat major and 4/4, featuring mellow vibraphone melody, Rhodes chord shells, and upright bass. Harmony: Bbmaj9, Gm9, Cm9, F13. Include a small melodic variation and a bass walk-up into the turnaround. Do not include drums, percussion, vocals, strings, or sound effects."
+  },
+  {
+    "id": "flute-and-dust",
+    "seed": 2017407,
+    "bpm": 72,
+    "key": "A minor",
+    "prompt": "A sleepy lo-fi jazz trio composition at 72 BPM in A minor and 4/4, featuring a quiet breathy flute motif above dusty electric-piano seventh chords with deep acoustic bass. Use Am9, Dm9, G13, and Cmaj9. The flute plays a few lyrical notes then answers itself lower. Do not include drums, percussion, vocals, strings, or sound effects."
+  },
+  {
+    "id": "soulful-polaroid",
+    "seed": 29033,
+    "bpm": 80,
+    "key": "F major",
+    "prompt": "A warm soulful lo-fi jazz trio piece at 80 BPM in F major and 4/4, featuring muted jazz guitar with a hummable two-bar motif, Rhodes responses, and melodic electric bass. Use Fmaj9, A7 flat nine, Dm9, and Gm9 to C13, with one tasteful bass flourish. Do not include drums, percussion, vocals, strings, or sound effects."
+  },
+  {
+    "id": "midnight-platform",
+    "seed": 2017407,
+    "bpm": 75,
+    "key": "F-sharp minor",
+    "prompt": "A hazy midnight lo-fi jazz trio piece at 75 BPM in F-sharp minor and 4/4, featuring a soft electric-piano motif, occasional clean guitar harmonics, and subdued electric bass over F#m9, Bm9, E13, and Amaj9. The melody has a clear call, answer, cadence, and empty space. Do not include drums, percussion, vocals, strings, or sound effects."
+  },
+  {
+    "id": "smoke-room-horn",
+    "seed": 29033,
+    "bpm": 79,
+    "key": "E-flat major",
+    "prompt": "An intimate lo-fi jazz trio sketch at 79 BPM in E-flat major and 4/4, featuring muted trumpet with a sparse smoky melody, warm electric piano, and upright bass. Harmony: Ebmaj9, Cm9, Fm9, Bb13. The trumpet uses pickups, held notes, and rests. Do not include drums, percussion, vocals, strings, or sound effects."
+  },
+  {
+    "id": "tape-organ",
+    "seed": 2017407,
+    "bpm": 77,
+    "key": "A-flat major",
+    "prompt": "A dusty gospel-tinged lo-fi jazz trio piece at 77 BPM in A-flat major and 4/4, featuring soft drawbar organ and mellow piano trading short melodic fragments with round bass over Abmaj9, Fm9, Bbm9, and Eb13. Use gentle syncopation, chord-tone enclosures, and a simple cadence. Do not include drums, percussion, vocals, strings, or sound effects."
+  }
+]

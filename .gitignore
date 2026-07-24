@@ -10,6 +10,11 @@
 **/.vite/
 **/*.tsbuildinfo
 apps/mesh-lab/public/lofi_web.wasm
+apps/mesh-lab/public/listening-pack/
+apps/mesh-lab/public/motif-lab/*
+!apps/mesh-lab/public/motif-lab/manifest.json
+!apps/mesh-lab/public/motif-lab/stems/
+!apps/mesh-lab/public/motif-lab/stems/*.ogg
 
 # Test and tooling output
 /coverage/
@@ -32,6 +37,10 @@ venv/
 .env.*
 !.env.example
 *.local
+
+# Live phrase-mining corpus — commit reviewed snapshots deliberately,
+# not the file the miner is actively appending to.
+/assets/phrases/mined.jsonl
 
 # Logs and process state
 *.log

@@ -4,8 +4,7 @@ use lofi_core::mesh::{SyncEngine, SyncQuality};
 use lofi_core::music::arrangement::{Arrangement, Role, RolePlan, BARS_PER_PHRASE, ROLES};
 use lofi_core::music::kit::kit_for;
 use lofi_core::music::{
-    color, render_role, signature_for, BeatCtx, BeatEvolution, ElementKind, LoopScene, Lowpass,
-    PackedCatalog, AI_CATALOG,
+    color, render_role, signature_for, BeatCtx, Lowpass, PackedCatalog, AI_CATALOG,
 };
 use lofi_core::transport::Transport;
 use lofi_core::{Micros, NodeId};
@@ -18,7 +17,7 @@ pub const DEFAULT_SAMPLE_RATE: u32 = 48_000;
 const TICKS_PER_BAR: i64 = 384;
 /// Master lowpass cutoff — rolls off the highs for the lofi tone.
 const LOWPASS_HZ: f32 = 3_600.0;
-const BASS_LOWPASS_HZ: f32 = 460.0;
+const BASS_LOWPASS_HZ: f32 = 360.0;
 /// Peak headroom when converting the f32 mix to i16.
 const OUTPUT_AMPLITUDE: f32 = 18_000.0;
 
@@ -59,15 +58,12 @@ pub struct Device {
     voice: DeviceVoice,
     sample_rate: u32,
     catalog: &'static PackedCatalog,
-    scene: LoopScene,
     engine: SyncEngine,
     transport: Transport,
     section: Section,
     seed: u64,
     events: EventQueue<EVENT_CAPACITY>,
     running: bool,
-    bass_flourish_phrase: i64,
-    bass_flourish: Option<lofi_core::music::PackedElement>,
     lowpass: Lowpass,
     bass_lowpass: Lowpass,
     lowpass_cutoff_hz: f32,
@@ -80,17 +76,12 @@ impl Device {
             voice,
             sample_rate: DEFAULT_SAMPLE_RATE,
             catalog: &AI_CATALOG,
-            scene: AI_CATALOG
-                .loop_scene(seed)
-                .expect("catalog has no coherent loop scene"),
             engine: SyncEngine::new(id),
             transport,
             section: Section::Groove,
             seed,
             events: EventQueue::new(),
             running: true,
-            bass_flourish_phrase: i64::MIN,
-            bass_flourish: None,
             lowpass: Lowpass::new(LOWPASS_HZ, DEFAULT_SAMPLE_RATE, 0.707),
             bass_lowpass: Lowpass::new(BASS_LOWPASS_HZ, DEFAULT_SAMPLE_RATE, 0.707),
             lowpass_cutoff_hz: LOWPASS_HZ,
@@ -108,11 +99,6 @@ impl Device {
     pub fn with_catalog(mut self, catalog: &'static PackedCatalog) -> Self {
         assert!(catalog.is_valid(), "invalid sample catalogue");
         self.catalog = catalog;
-        self.scene = catalog
-            .loop_scene(self.seed)
-            .expect("catalog has no coherent loop scene");
-        self.bass_flourish_phrase = i64::MIN;
-        self.bass_flourish = None;
         self
     }
 
@@ -203,33 +189,18 @@ impl Device {
             .tick_at(block_mesh)
             .div_euclid(TICKS_PER_BAR * BARS_PER_PHRASE);
         let arrangement = Arrangement::at(self.seed, roster.ids(), phrase);
-        let previous_arrangement = Arrangement::at(self.seed, roster.ids(), phrase - 1);
         let kit = kit_for(self.seed);
         let signature = signature_for(self.seed);
         let role_plan = RolePlan::for_module(roster.my_index(), roster.len());
         let output_trim = role_plan.output_trim();
-        if self.bass_flourish_phrase != phrase {
-            let bass_target = 24 + self.scene.key_class.min(11);
-            self.bass_flourish = self.catalog.nearest_note(
-                ElementKind::BassNote,
-                bass_target,
-                self.seed ^ (phrase as u64).wrapping_mul(0x9e37_79b9),
-            );
-            self.bass_flourish_phrase = phrase;
-        }
-        let bass_flourish = if arrangement.spotlight == Role::Low {
-            self.bass_flourish
-        } else {
-            None
-        };
-        let ctx = BeatCtx::new(self.transport, self.scene)
-            .with_bass_flourish(bass_flourish)
-            .with_evolution(BeatEvolution {
-                previous: previous_arrangement.params,
-                current: arrangement.params,
-                phrase,
-                spotlight: arrangement.spotlight,
-            });
+        let ctx = BeatCtx::new(
+            self.transport,
+            self.seed,
+            self.sample_rate,
+            arrangement.params,
+            kit,
+        )
+        .with_catalog(self.catalog);
 
         // The vibe's master lowpass; retune the biquad only when the vibe changes.
         let mut tone = signature.blend_tone(kit.tone);
@@ -277,15 +248,7 @@ impl Device {
             use lofi_core::event::EventAction;
             match event.action {
                 EventAction::SetSection(section) => self.section = section,
-                EventAction::SetSeed(seed) => {
-                    self.seed = seed;
-                    self.scene = self
-                        .catalog
-                        .loop_scene(seed)
-                        .expect("catalog has no coherent loop scene");
-                    self.bass_flourish_phrase = i64::MIN;
-                    self.bass_flourish = None;
-                }
+                EventAction::SetSeed(seed) => self.seed = seed,
                 EventAction::SetTempo { bpm_milli } => {
                     self.transport = self.transport.retimed(root_us, bpm_milli)
                 }

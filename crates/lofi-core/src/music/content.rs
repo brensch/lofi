@@ -1,7 +1,7 @@
 //! Reviewed musical content distilled from offline AI references.
 //!
-//! The source renders never ship here. This catalogue stores compact musical
-//! signatures: four-bar grids, scale-degree motifs, dynamics, and production
+//! Source renders are not embedded here. This catalogue stores compact musical
+//! signatures: four-bar grids, scale-degree motifs, dynamics, and sonic
 //! measurements. All lookup is fixed-size, deterministic, and allocation-free.
 
 use super::kit::Tone;

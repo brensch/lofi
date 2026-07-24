@@ -19,5 +19,7 @@ sleep 1
 cd "$GALLERY"
 nohup python3 -m http.server "$PORT" --bind 0.0.0.0 > "$LOG" 2>&1 &
 echo "gallery server pid $! on 0.0.0.0:$PORT -> $LOG"
-echo "open: http://schbox.tail3752a2.ts.net:$PORT/"
+# WSL is NAT-mode: the tailnet reaches this via the Windows-side rule
+#   tailscale.exe serve --bg --https 10000 http://127.0.0.1:8899
+echo "open: https://schbox.tail3752a2.ts.net:10000/"
 disown

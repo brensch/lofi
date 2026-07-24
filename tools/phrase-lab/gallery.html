@@ -72,10 +72,21 @@ const fmtLanes = (p) => Object.entries(p || {})
   .filter(([,v]) => v > 0)
   .map(([k,v]) => `<span class="lane">${k} <b>${v}</b></span>`).join("");
 
+function voiceChips(g) {
+  if (!g.voices) return "";
+  const bits = [];
+  for (const [lane, v] of Object.entries(g.voices)) {
+    if (lane === "drums") bits.push(`drums:${v.mode === "sampled" ? "own kit" : "synth"}`);
+    else bits.push(`${lane}:${v.mode === "sampled" ? "own instrument" : (v.patch || "synth")}`);
+  }
+  return `<div class="meta" style="margin-top:-8px">${g.palette ? "🎨 " + g.palette + " · " : ""}voices — ${bits.join(" · ")}</div>`;
+}
+
 function card(g) {
   return `<div class="card">
     <h2>#${g.index} · ${g.key} ${g.key_mode} · ${g.tempo_bpm} BPM${g.mood ? " · " + g.mood : ""}</h2>
     <div class="meta">chart <span class="chart">${g.chart}</span> · ${g.duration_s}s · seed ${g.seed} · ${g.phrase_total} phrases mined</div>
+    ${voiceChips(g)}
     <div class="ab">
       <div class="side orig">
         <div class="label">Original — AI generated</div>

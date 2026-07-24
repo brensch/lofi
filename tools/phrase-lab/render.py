@@ -35,6 +35,15 @@ class ToneNote:
     amp: float
 
 
+@dataclass
+class SampleVoice:
+    """A root-tagged one-shot cut from the generation's own stem."""
+
+    root_midi: int
+    audio: np.ndarray  # mono float32
+    sr: int
+
+
 def _midi_hz(midi: float) -> float:
     return 440.0 * (2.0 ** ((midi - 69) / 12.0))
 
@@ -60,7 +69,40 @@ def _vel_gain(amp: float, amp_ref: float) -> float:
     return 0.25 + 0.75 * ratio**1.6
 
 
-def _tonal_voice(note: ToneNote, lane: str, gain: float) -> np.ndarray:
+def _sampled_voice(note: ToneNote, bank: list[SampleVoice], lane: str, gain: float) -> np.ndarray:
+    """Play the note through the nearest-root one-shot from the source itself."""
+    voice = min(bank, key=lambda v: abs(v.root_midi - note.midi))
+    rate = 2.0 ** ((note.midi - voice.root_midi) / 12.0) * (voice.sr / SR)
+    rate = max(0.4, min(2.5, rate))
+    tail = 0.30 if lane == "keys" else 0.20
+    dur = max(0.10, min(note.end_s - note.start_s, 2.5)) + tail
+    n_out = min(int(dur * SR), max(1, int(len(voice.audio) / rate)))
+    idx = np.arange(n_out, dtype=np.float64) * rate
+    seg = np.interp(idx, np.arange(len(voice.audio)), voice.audio).astype(np.float32)
+    return _fade(seg * gain, 0.002, min(0.10, tail))
+
+
+def _pluck(note: ToneNote, gain: float) -> np.ndarray:
+    """Karplus-Strong plucked string — reads instantly as guitar."""
+    f = _midi_hz(note.midi)
+    period = max(2, int(SR / f))
+    dur = max(0.15, min(note.end_s - note.start_s + 0.25, 1.8))
+    n = int(dur * SR)
+    rng = np.random.default_rng(note.midi * 131 + 7)
+    burst = rng.uniform(-1.0, 1.0, period).astype(np.float32)
+    burst = np.convolve(burst, [0.5, 0.5], mode="same").astype(np.float32)  # soften pick
+    out = np.zeros(n, dtype=np.float32)
+    out[:period] = burst
+    damp = 0.994
+    for start in range(period, n, period):
+        prev = out[start - period:start]
+        cur = (0.5 * (prev + np.roll(prev, 1)) * damp).astype(np.float32)
+        take = min(period, n - start)
+        out[start:start + take] = cur[:take]
+    return _fade(out * gain, 0.002, 0.06)
+
+
+def _tonal_voice(note: ToneNote, lane: str, gain: float, patch: str = "") -> np.ndarray:
     dur = max(0.10, min(note.end_s - note.start_s, 2.5))
     # let tails ring slightly past the notated end so releases feel natural
     tail = 0.28 if lane == "keys" else 0.18
@@ -68,24 +110,37 @@ def _tonal_voice(note: ToneNote, lane: str, gain: float) -> np.ndarray:
     t = np.arange(n, dtype=np.float32) / SR
     f = _midi_hz(note.midi)
 
+    fundamental = np.sin(2 * np.pi * f * t)
     if lane == "bass":
-        wave = np.sin(2 * np.pi * f * t) + 0.18 * np.sin(2 * np.pi * 2 * f * t + 0.7)
+        wave = fundamental + 0.18 * np.sin(2 * np.pi * 2 * f * t + 0.7)
         decay = np.exp(-t / (dur * 0.9 + 0.25)).astype(np.float32)
         fade_in = 0.010
     elif lane == "keys":
-        # softly detuned partials with steep rolloff — felt-piano-ish, not organ
-        d = 1.0015
-        wave = (
-            np.sin(2 * np.pi * f * t)
-            + 0.30 * np.sin(2 * np.pi * 2 * f / d * t + 1.1)
-            + 0.09 * np.sin(2 * np.pi * 3 * f * d * t + 2.3)
-        )
-        # upper partials die faster than the fundamental (body without brightness)
-        bright = np.exp(-t / 0.35).astype(np.float32)
-        wave = np.sin(2 * np.pi * f * t) + bright * (wave - np.sin(2 * np.pi * f * t))
+        if patch == "wurli":
+            # reedier: odd partials with a little bark that fades quickly
+            wave = (
+                fundamental
+                + 0.34 * np.sin(2 * np.pi * 3 * f * t + 0.9)
+                + 0.12 * np.sin(2 * np.pi * 5 * f * t + 1.7)
+            )
+            bright = np.exp(-t / 0.22).astype(np.float32)
+        elif patch == "felt":
+            # muffled hammer: strong second partial, everything dies fast
+            d = 1.0022
+            wave = fundamental + 0.26 * np.sin(2 * np.pi * 2 * f / d * t + 1.1)
+            bright = np.exp(-t / 0.18).astype(np.float32)
+        else:  # rhodes: tine bell at 4f with tremolo shimmer
+            wave = (
+                fundamental
+                + 0.22 * np.sin(2 * np.pi * 2 * f * t + 1.1)
+                + 0.17 * np.sin(2 * np.pi * 4 * f * t + 0.4)
+            )
+            wave = wave * (1.0 + 0.05 * np.sin(2 * np.pi * 4.8 * t))
+            bright = np.exp(-t / 0.30).astype(np.float32)
+        wave = fundamental + bright * (wave - fundamental)
         decay = np.exp(-t / (dur * 0.8 + 0.45)).astype(np.float32)
         fade_in = 0.012
-    else:  # melody
+    else:  # melody lead
         vib = 1.0 + 0.0035 * np.sin(2 * np.pi * 4.6 * t + 0.5)
         wave = np.sin(2 * np.pi * f * t * vib) + 0.20 * np.sin(2 * np.pi * 2 * f * t)
         decay = np.exp(-t / (dur * 0.85 + 0.30)).astype(np.float32)
@@ -93,6 +148,20 @@ def _tonal_voice(note: ToneNote, lane: str, gain: float) -> np.ndarray:
 
     seg = (wave * decay * gain).astype(np.float32)
     return _fade(seg, fade_in, min(0.10, tail))
+
+
+def patch_for(lane: str, palette: str) -> str:
+    """Choose a fallback synth patch from the generation's requested palette."""
+    p = palette.lower()
+    if lane == "melody":
+        return "pluck" if ("guitar" in p or "nylon" in p) else "lead"
+    if lane == "keys":
+        if "wurlitzer" in p:
+            return "wurli"
+        if "piano" in p:
+            return "felt"
+        return "rhodes"
+    return ""
 
 
 def _kick(gain: float) -> np.ndarray:
@@ -142,15 +211,26 @@ def _add(buf: np.ndarray, seg: np.ndarray, start_s: float, gain: float) -> None:
 
 
 def render_performance(tonal: dict[str, list[ToneNote]], drums: list[tuple[float, str, float]],
-                       duration_s: float) -> np.ndarray:
+                       duration_s: float,
+                       banks: dict[str, list[SampleVoice]] | None = None,
+                       drum_bank: dict[str, list[np.ndarray]] | None = None,
+                       drum_sr: int = SR,
+                       palette: str = "") -> np.ndarray:
+    """Render the capture. When per-generation sample banks are provided the
+    notes play through the source's own instruments; synth patches (chosen
+    from the requested palette) are only the fallback."""
     n = int(max(1.0, duration_s) * SR) + SR
     buf = np.zeros(n, dtype=np.float32)
     rng = np.random.default_rng(7)  # fixed: deterministic renders
+    banks = banks or {}
+    drum_bank = drum_bank or {}
 
     lane_gain = {"bass": 0.85, "keys": 0.55, "melody": 0.52}
     for lane, notes in tonal.items():
         if not notes:
             continue
+        bank = banks.get(lane) or []
+        patch = patch_for(lane, palette)
         amp_ref = max(note.amp for note in notes)
         for note in notes:
             if note.end_s - note.start_s < MIN_RENDER_NOTE_S:
@@ -158,13 +238,32 @@ def render_performance(tonal: dict[str, list[ToneNote]], drums: list[tuple[float
             if note.amp < amp_ref * MIN_RENDER_AMP_RATIO:
                 continue
             gain = _vel_gain(note.amp, amp_ref)
-            _add(buf, _tonal_voice(note, lane, gain), note.start_s, lane_gain.get(lane, 0.5))
+            if bank:
+                seg = _sampled_voice(note, bank, lane, gain)
+            elif lane == "melody" and patch == "pluck":
+                seg = _pluck(note, gain)
+            else:
+                seg = _tonal_voice(note, lane, gain, patch)
+            _add(buf, seg, note.start_s, lane_gain.get(lane, 0.5))
 
     if drums:
         amp_ref = max(amp for _s, _v, amp in drums)
+        counters: dict[str, int] = {}
+        sr_ratio = drum_sr / SR
         for onset_s, voice, amp in drums:
             gain = _vel_gain(amp, amp_ref)
-            if voice == "kick":
+            shots = drum_bank.get(voice) or []
+            if shots:
+                i = counters.get(voice, 0)
+                counters[voice] = i + 1
+                shot = shots[i % len(shots)]
+                if abs(sr_ratio - 1.0) > 1e-6:  # resample the one-shot to SR
+                    idx = np.arange(int(len(shot) / sr_ratio)) * sr_ratio
+                    shot = np.interp(idx, np.arange(len(shot)), shot).astype(np.float32)
+                seg = _fade(shot * gain, 0.001, 0.02)
+                level = {"kick": 0.9, "snare": 0.55, "hat": 0.3}[voice]
+                _add(buf, seg, onset_s, level)
+            elif voice == "kick":
                 _add(buf, _kick(gain), onset_s, 0.9)
             elif voice == "snare":
                 _add(buf, _snare(gain, rng), onset_s, 0.5)

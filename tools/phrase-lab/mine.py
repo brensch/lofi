@@ -40,8 +40,11 @@ sys.path.insert(0, str(FORGE_DIR))
 import forge as forge_mod  # noqa: E402
 from harvest import (  # noqa: E402
     TARGET_RATE,
+    align_one_shot,
     classify_drum,
     dbfs_rms,
+    estimate_root,
+    fade_one_shot,
     load_mono,
 )
 from transcribe import predict_notes  # noqa: E402
@@ -541,6 +544,69 @@ def load_seen(path: Path) -> set[tuple]:
 # ---------------------------------------------------------------------------
 
 
+def extract_tonal_bank(audio: np.ndarray, lane: str) -> list[render_mod.SampleVoice]:
+    """Cut root-tagged one-shots from the lane's own stem so the render can
+    play the captured notes through the source's actual instrument."""
+    import librosa
+
+    kind = "bass_note" if lane == "bass" else "lead_note"
+    window_s = 1.5 if lane == "bass" else 1.2
+    min_conf = 0.60 if lane in ("bass", "melody") else 0.68
+    onsets = librosa.onset.onset_detect(
+        y=audio, sr=TARGET_RATE, hop_length=256, backtrack=True, units="samples"
+    )
+    # loudest onsets first — quiet ones are usually bleed or tails
+    scored = []
+    for onset in onsets:
+        onset = max(0, int(onset) - int(TARGET_RATE * 0.008))
+        probe = audio[onset:onset + int(TARGET_RATE * 0.2)]
+        if len(probe) > 256:
+            scored.append((float(np.max(np.abs(probe))), onset))
+    scored.sort(reverse=True)
+
+    best_by_root: dict[int, tuple[float, np.ndarray]] = {}
+    for _peak, onset in scored[:12]:
+        window = align_one_shot(audio[onset:onset + int(TARGET_RATE * window_s)], kind)
+        root, conf = estimate_root(window, kind)
+        if root is None or conf < min_conf:
+            continue
+        root_midi = root + 12  # estimate_root is semitones above C0 (MIDI 12)
+        if root_midi not in best_by_root or conf > best_by_root[root_midi][0]:
+            best_by_root[root_midi] = (conf, fade_one_shot(window, kind))
+    return [
+        render_mod.SampleVoice(root_midi=r, audio=w, sr=TARGET_RATE)
+        for r, (_c, w) in sorted(best_by_root.items())
+    ][:6]
+
+
+def extract_drum_bank(audio: np.ndarray) -> dict[str, list[np.ndarray]]:
+    """Cut the generation's own kick/snare/hat one-shots for the render."""
+    import librosa
+
+    durations = {"kick": 0.45, "snare": 0.4, "hat": 0.2}
+    onsets = librosa.onset.onset_detect(
+        y=audio, sr=TARGET_RATE, hop_length=256, backtrack=True, units="samples"
+    )
+    hits: dict[str, list[tuple[float, np.ndarray]]] = {"kick": [], "snare": [], "hat": []}
+    for onset in onsets:
+        onset = max(0, int(onset) - int(TARGET_RATE * 0.008))
+        probe = audio[onset:onset + int(TARGET_RATE * 0.09)]
+        if len(probe) < 128:
+            continue
+        voice = classify_drum(probe)
+        window = audio[onset:onset + int(TARGET_RATE * durations[voice])]
+        window = fade_one_shot(align_one_shot(window, voice), voice)
+        if len(window) < int(TARGET_RATE * 0.03):
+            continue
+        hits[voice].append((float(np.max(np.abs(probe))), window))
+    bank: dict[str, list[np.ndarray]] = {}
+    for voice, shots in hits.items():
+        shots.sort(key=lambda s: -s[0])
+        if shots:
+            bank[voice] = [w for _p, w in shots[:3]]
+    return bank
+
+
 def measure_beat_grid(audio: np.ndarray, bpm: int) -> tuple[float, float]:
     """Return (phase_s, measured_period_s) of the source's real beat.
 
@@ -747,7 +813,11 @@ def mine_run(run: Path, chart: Chart, out_path: Path, seen: set[tuple],
                     if reason:
                         rejections[reason] = rejections.get(reason, 0) + 1
                         continue
-                    energy = energy_norm(np.mean([bar_rms(drums, start_bar + i, bar_seconds) for i in range(bars)]))
+                    energy = energy_norm(np.mean([
+                        window_rms(drums, from_grid((start_bar + i) * bar_seconds),
+                                   from_grid((start_bar + i + 1) * bar_seconds))
+                        for i in range(bars)
+                    ]))
                     phrase = phrase_dict(voice, bars, chart, start_bar, events, energy, prompt_hash)
                     key = dedupe_key(phrase)
                     if key in seen:
@@ -767,9 +837,24 @@ def mine_run(run: Path, chart: Chart, out_path: Path, seen: set[tuple],
             "stretch": round(stretch, 5),
             "drum_dev_ms": align_dev_ms,
         }
+        # Sample the generation's own instruments so the symbolic side keeps
+        # its voice (Rhodes stays Rhodes, nylon stays nylon).
+        banks: dict[str, list[render_mod.SampleVoice]] = {}
+        for lane, lane_aud in lane_audio.items():
+            try:
+                banks[lane] = extract_tonal_bank(lane_aud, lane)
+            except Exception:
+                banks[lane] = []
+        drum_bank: dict[str, list[np.ndarray]] = {}
+        if drums is not None:
+            try:
+                drum_bank = extract_drum_bank(drums)
+            except Exception:
+                drum_bank = {}
         try:
             _write_gallery_entry(gallery_dir, gen_index, chart, run, lane_notes,
-                                 gallery_hits, local_counts, alignment)
+                                 gallery_hits, local_counts, alignment,
+                                 banks, drum_bank)
         except Exception as error:  # never let the gallery break the mining loop
             print(f"  gallery render error: {error}", file=sys.stderr)
 
@@ -780,7 +865,9 @@ def _write_gallery_entry(gallery_dir: Path, gen_index: int, chart: Chart, run: P
                          lane_notes: dict[str, list[LaneNote]],
                          hits: list[tuple[float, str, float]],
                          local_counts: dict[str, int],
-                         alignment: dict | None = None) -> None:
+                         alignment: dict | None = None,
+                         banks: dict[str, list[render_mod.SampleVoice]] | None = None,
+                         drum_bank: dict[str, list[np.ndarray]] | None = None) -> None:
     """Save original + rendered-symbolic audio and update the gallery manifest."""
     manifest_path = gallery_dir / "manifest.json"
     manifest = {"generations": []}
@@ -823,8 +910,23 @@ def _write_gallery_entry(gallery_dir: Path, gen_index: int, chart: Chart, run: P
         ends = [n.end_s for notes in tonal.values() for n in notes]
         ends += [h[0] for h in q_hits]
         duration_s = (max(ends) + 1.0) if ends else 4.0
-    symbolic = render_mod.render_performance(tonal, q_hits, duration_s)
+    symbolic = render_mod.render_performance(
+        tonal, q_hits, duration_s,
+        banks=banks, drum_bank=drum_bank, drum_sr=TARGET_RATE,
+        palette=chart.palette,
+    )
     render_mod.write_wav(entry / "symbolic.wav", symbolic)
+
+    voices = {
+        lane: ({"mode": "sampled", "roots": [v.root_midi for v in bank]}
+               if bank else
+               {"mode": "synth", "patch": render_mod.patch_for(lane, chart.palette)})
+        for lane, bank in (banks or {}).items()
+    }
+    voices["drums"] = {
+        "mode": "sampled" if drum_bank else "synth",
+        "shots": {k: len(v) for k, v in (drum_bank or {}).items()},
+    }
 
     # Keep the captured events so the symbolic side can be re-rendered later
     # (stems are deleted after mining, so this is the only surviving record).
@@ -861,6 +963,8 @@ def _write_gallery_entry(gallery_dir: Path, gen_index: int, chart: Chart, run: P
         "index": seq,
         "duration_s": round(duration_s, 1),
         "alignment": alignment,
+        "voices": voices,
+        "palette": chart.palette,
         "phrases": local_counts,
         "phrase_total": sum(local_counts.values()),
         "original": f"{entry_id}/original.wav",

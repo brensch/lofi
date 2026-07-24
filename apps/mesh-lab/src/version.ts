@@ -1,4 +1,4 @@
-export const APP_VERSION = "2026.07.16.3" as const;
+export const APP_VERSION = "2026.07.17.3" as const;
 
 export function versionedAssetUrl(url: string) {
   const separator = url.includes("?") ? "&" : "?";

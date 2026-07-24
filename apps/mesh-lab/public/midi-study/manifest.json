@@ -1,0 +1,307 @@
+{
+  "schemaVersion": 1,
+  "corpusId": "midi-llm-lofi-v1",
+  "generator": "slseanwu/MIDI-LLM_Llama-3.2-1B",
+  "rendering": "Expressive timing and dynamics through velocity-layered SFZ instruments",
+  "sampleRate": 48000,
+  "candidates": [
+    {
+      "audioFile": "/midi-study/audio/rain-window.ogg",
+      "audioSha256": "d7e7e736aa362ffecbaf41474fd5f6ad23187baf9f3e173a22aada7cc3f045f2",
+      "bpm": 74,
+      "durationMs": 25946,
+      "id": "rain-window",
+      "key": "D minor",
+      "midiFile": "/midi-study/midi/rain-window.mid",
+      "midiSha256": "5560119fdefb7fee5eb04f5e0dd1870c83f67956b207c78c9a75db7ea5b53bd8",
+      "seed": 2017407,
+      "promptSha256": "3da98ea6be8da2750f149444a7aac8caecc267fa75f0efeccc8254e81cee4934",
+      "sourceMidiSha256": "dd511123b246b449eae303df183b57df525558a0e30140ee57cec7875e6d56d9",
+      "stems": {
+        "drums": {
+          "notes": 93,
+          "sample": "drums"
+        },
+        "bass": {
+          "notes": 54,
+          "sample": "bass"
+        },
+        "keys": {
+          "notes": 193,
+          "sample": "rhodes"
+        },
+        "lead": {
+          "notes": 44,
+          "sample": "rhodes"
+        }
+      }
+    },
+    {
+      "audioFile": "/midi-study/audio/nylon-morning.ogg",
+      "audioSha256": "fff7e594f40750cb3f0631a6fa20ff60cf58ac76ddea8b1db3b3cb99483661f0",
+      "bpm": 78,
+      "durationMs": 24615,
+      "id": "nylon-morning",
+      "key": "G major",
+      "midiFile": "/midi-study/midi/nylon-morning.mid",
+      "midiSha256": "bb1c0d1d54de5c573d275c0091993419fa98fefca4ee61fadb5ced180cbdc243",
+      "seed": 29033,
+      "promptSha256": "9ffc12e91861379ba8a53ebdbd15e44a6f0fa2ca98b68aa7f222993ce87f80bf",
+      "sourceMidiSha256": "4c910f303c59e4e5f8ddf880f364816e74006e556efbac14d48893a5fd91566a",
+      "stems": {
+        "drums": {
+          "notes": 94,
+          "sample": "drums"
+        },
+        "bass": {
+          "notes": 76,
+          "sample": "bass"
+        },
+        "keys": {
+          "notes": 294,
+          "sample": "piano"
+        }
+      }
+    },
+    {
+      "audioFile": "/midi-study/audio/wurlitzer-pocket.ogg",
+      "audioSha256": "452f5903caf10e36d50f181f9a3f0e8a5e0ed6c7991bbb582383cea0d45ce62b",
+      "bpm": 76,
+      "durationMs": 25263,
+      "id": "wurlitzer-pocket",
+      "key": "E minor",
+      "midiFile": "/midi-study/midi/wurlitzer-pocket.mid",
+      "midiSha256": "814d8c12fc77158e08f5accc5e64d2923aba170277b8fe02543850f5dd7c05e9",
+      "seed": 29033,
+      "promptSha256": "9643916373826f72adaab637b28dc11fc4156426d441deebbd7498c545252bc4",
+      "sourceMidiSha256": "30deca30e77045ec640e429cb67002d3ac85f3696b2e99c946f00b436214c50a",
+      "stems": {
+        "drums": {
+          "notes": 94,
+          "sample": "drums"
+        },
+        "bass": {
+          "notes": 72,
+          "sample": "bass"
+        },
+        "keys": {
+          "notes": 168,
+          "sample": "rhodes"
+        },
+        "lead": {
+          "notes": 30,
+          "sample": "rhodes"
+        }
+      }
+    },
+    {
+      "audioFile": "/midi-study/audio/blue-stairwell.ogg",
+      "audioSha256": "870115bbe8fd18d6f3d934380a1841dabc0d9880b864241096364e306cf25e53",
+      "bpm": 70,
+      "durationMs": 27429,
+      "id": "blue-stairwell",
+      "key": "C minor",
+      "midiFile": "/midi-study/midi/blue-stairwell.mid",
+      "midiSha256": "bf6f11a674ddd9e006a535518037cb93e2830b237c3ee95292851b5f1120f633",
+      "seed": 2017407,
+      "promptSha256": "59b09bb40c7ce2bdbd23ce8f04c54e445fed20c4576fde6985a2c1b34f2681c5",
+      "sourceMidiSha256": "7d1d6b4cc1a02342502df89cd1b56cc641217911af805fd6e19386f3e8fb9cfa",
+      "stems": {
+        "drums": {
+          "notes": 93,
+          "sample": "drums"
+        },
+        "bass": {
+          "notes": 23,
+          "sample": "bass"
+        },
+        "keys": {
+          "notes": 477,
+          "sample": "piano"
+        }
+      }
+    },
+    {
+      "audioFile": "/midi-study/audio/vibraphone-walk.ogg",
+      "audioSha256": "c740c35e8e37bf464775e62b5a9ab72027ebc6f8cca2825d33fb08a57b89e00a",
+      "bpm": 82,
+      "durationMs": 23415,
+      "id": "vibraphone-walk",
+      "key": "B-flat major",
+      "midiFile": "/midi-study/midi/vibraphone-walk.mid",
+      "midiSha256": "a41b4e1d3213e0ce00272f221c874a79466c84ceacfad1aef47a4e5ad25a7042",
+      "seed": 29033,
+      "promptSha256": "ae7ee6d9ea0476525467cfe99a2786bdeefcc6e7a82d2a996c2da8a8f18d693c",
+      "sourceMidiSha256": "cacfe8f374c8743387ccb586aeb021bf53ded034ffd53d88c256fb6ad405c669",
+      "stems": {
+        "drums": {
+          "notes": 94,
+          "sample": "drums"
+        },
+        "bass": {
+          "notes": 52,
+          "sample": "bass"
+        },
+        "keys": {
+          "notes": 153,
+          "sample": "rhodes"
+        },
+        "lead": {
+          "notes": 40,
+          "sample": "vibes"
+        }
+      }
+    },
+    {
+      "audioFile": "/midi-study/audio/flute-and-dust.ogg",
+      "audioSha256": "4735a6527e61ef850c0bf71fa1b0d38df6133b9e938ce6328d63fef90642c27c",
+      "bpm": 72,
+      "durationMs": 26667,
+      "id": "flute-and-dust",
+      "key": "A minor",
+      "midiFile": "/midi-study/midi/flute-and-dust.mid",
+      "midiSha256": "1e9046fa6822fcebae18358759e64fb74064a80d59ae6046ca9115fcc9a9b282",
+      "seed": 3017410,
+      "promptSha256": "94624184fe3e16fb6c98a6b4da84ed4a85f5164a735ef97c11322afe1a07be18",
+      "sourceMidiSha256": "108d8d0d3fc76af78e3358c71af4a2f81b0276bc6e51c2319870398d24334ab0",
+      "stems": {
+        "drums": {
+          "notes": 97,
+          "sample": "drums"
+        },
+        "bass": {
+          "notes": 122,
+          "sample": "bass"
+        },
+        "keys": {
+          "notes": 60,
+          "sample": "rhodes"
+        },
+        "lead": {
+          "notes": 68,
+          "sample": "flute"
+        }
+      }
+    },
+    {
+      "audioFile": "/midi-study/audio/soulful-polaroid.ogg",
+      "audioSha256": "c5e21606a3a46d4928ae09738b3591f3ba0d0bc84b8972fcd35c20dc971193e2",
+      "bpm": 80,
+      "durationMs": 24000,
+      "id": "soulful-polaroid",
+      "key": "F major",
+      "midiFile": "/midi-study/midi/soulful-polaroid.mid",
+      "midiSha256": "e0f26ae14944d4634c8cb392cf44339f74e642d5fe048d52f01f5afc1041569d",
+      "seed": 2017407,
+      "promptSha256": "c88772ba1a4f42fba727b4cd97e65809e2047a424d97a926d6af38d8d8c6d546",
+      "sourceMidiSha256": "8272f5c4a1432cf92ead7ee66d352bd8736e6ca3a86fc343a5ccb5335be3e3a4",
+      "stems": {
+        "drums": {
+          "notes": 93,
+          "sample": "drums"
+        },
+        "bass": {
+          "notes": 49,
+          "sample": "bass"
+        },
+        "keys": {
+          "notes": 312,
+          "sample": "rhodes"
+        },
+        "lead": {
+          "notes": 47,
+          "sample": "trumpet"
+        }
+      }
+    },
+    {
+      "audioFile": "/midi-study/audio/midnight-platform.ogg",
+      "audioSha256": "bc18575cfc7a0777782b03ae751293ba65db41b2d585af510cce1536cb7179e2",
+      "bpm": 75,
+      "durationMs": 25600,
+      "id": "midnight-platform",
+      "key": "F-sharp minor",
+      "midiFile": "/midi-study/midi/midnight-platform.mid",
+      "midiSha256": "83615983ffe0242b40af37190737ef392a7238108594557011f013b8a0a6cf2e",
+      "seed": 2017407,
+      "promptSha256": "783485bda2393a6f6706ba6fec6ccc17d418f52b5f336a2777dac35944bc5826",
+      "sourceMidiSha256": "9cb8e53d933bdfea3e917e86562ea74189b24000c512087f84b9003a90e4e98f",
+      "stems": {
+        "drums": {
+          "notes": 93,
+          "sample": "drums"
+        },
+        "bass": {
+          "notes": 54,
+          "sample": "bass"
+        },
+        "keys": {
+          "notes": 208,
+          "sample": "rhodes"
+        }
+      }
+    },
+    {
+      "audioFile": "/midi-study/audio/smoke-room-horn.ogg",
+      "audioSha256": "7de7e2b005e7e8202654da1ba64360a813d76ed7e9804ea52b7aeaf55d01a132",
+      "bpm": 79,
+      "durationMs": 24304,
+      "id": "smoke-room-horn",
+      "key": "E-flat major",
+      "midiFile": "/midi-study/midi/smoke-room-horn.mid",
+      "midiSha256": "fc1d9a56a9cd45333c5d4e640d7f3a50ce48cb6050e6e836f7bfe7bf0a47e66c",
+      "seed": 29033,
+      "promptSha256": "7fb78dfd22f3cdc832898f61284ad5627462ce1c999d26d3e1b4452f8deccbdb",
+      "sourceMidiSha256": "a66873b7836f772f0afa0f5809f03b9258d12f917c74f5272b489c93f6686308",
+      "stems": {
+        "drums": {
+          "notes": 94,
+          "sample": "drums"
+        },
+        "bass": {
+          "notes": 126,
+          "sample": "bass"
+        },
+        "keys": {
+          "notes": 150,
+          "sample": "rhodes"
+        },
+        "lead": {
+          "notes": 28,
+          "sample": "trumpet"
+        }
+      }
+    },
+    {
+      "audioFile": "/midi-study/audio/tape-organ.ogg",
+      "audioSha256": "04bd8b8b725916675cba6185e59020466f11c8dc0b561a0d86ad53c81febbf04",
+      "bpm": 77,
+      "durationMs": 24935,
+      "id": "tape-organ",
+      "key": "A-flat major",
+      "midiFile": "/midi-study/midi/tape-organ.mid",
+      "midiSha256": "702bc98c2e7d7872861bfa13dc607e41829e6f00e3c37126351cffee0681ac73",
+      "seed": 2017407,
+      "promptSha256": "41b5509e6cf7ff54f2e325837f805eae2441581716ca35b3a9faab663f5119c7",
+      "sourceMidiSha256": "b973558f709846ab19d37789302dd959d36c509aff42a08d6cfeb2387e683d3c",
+      "stems": {
+        "drums": {
+          "notes": 93,
+          "sample": "drums"
+        },
+        "bass": {
+          "notes": 86,
+          "sample": "bass"
+        },
+        "keys": {
+          "notes": 218,
+          "sample": "organ"
+        },
+        "lead": {
+          "notes": 1,
+          "sample": "organ"
+        }
+      }
+    }
+  ]
+}

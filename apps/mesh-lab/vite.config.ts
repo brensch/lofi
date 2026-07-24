@@ -155,12 +155,12 @@ function isJudgement(value: unknown): value is Record<string, unknown> {
     && typeof record.id === "string" && record.id.length <= 80
     && typeof record.sessionId === "string" && record.sessionId.length <= 80
     && (record.verdict === "like" || record.verdict === "dislike")
-    && Array.isArray(record.tags) && record.tags.length <= 12
+    && Array.isArray(record.tags) && record.tags.length <= 24
     && record.tags.every((tag) => typeof tag === "string" && tag.length <= 40)
     && typeof record.note === "string" && record.note.length <= 1_000
     && typeof record.submittedAt === "string"
     && Number.isFinite(Date.parse(record.submittedAt))
-    && Number.isInteger(record.listenedMs) && Number(record.listenedMs) >= 24_000
+    && Number.isInteger(record.listenedMs) && Number(record.listenedMs) >= 0
     && Number.isInteger(record.replayCount) && Number(record.replayCount) >= 0
     && Number.isInteger(record.decisionMs) && Number(record.decisionMs) >= 0
     && !!candidate
@@ -171,9 +171,16 @@ function isJudgement(value: unknown): value is Record<string, unknown> {
     && Number.isInteger(candidate.bpm) && Number(candidate.bpm) >= 60 && Number(candidate.bpm) <= 100
     && Number.isInteger(candidate.durationMs)
     && Number(candidate.durationMs) === Math.round((8 * 4 * 60_000) / Number(candidate.bpm))
+    && Number(record.listenedMs) >= Number(candidate.durationMs)
     && candidate.nodeCount === 3
     && (candidate.profileId === undefined || (typeof candidate.profileId === "string" && candidate.profileId.length <= 40))
-    && (candidate.sourceSlot === undefined || (Number.isInteger(candidate.sourceSlot) && Number(candidate.sourceSlot) >= 0 && Number(candidate.sourceSlot) <= 8))
+    && (candidate.sourceSlot === undefined || (Number.isInteger(candidate.sourceSlot) && Number(candidate.sourceSlot) >= 0 && Number(candidate.sourceSlot) <= 9))
+    && (candidate.assetId === undefined || (typeof candidate.assetId === "string" && candidate.assetId.length <= 80))
+    && (candidate.audioFile === undefined || (typeof candidate.audioFile === "string" && candidate.audioFile.length <= 240))
+    && (candidate.corpusId === undefined || (typeof candidate.corpusId === "string" && candidate.corpusId.length <= 80))
+    && (candidate.generator === undefined || (typeof candidate.generator === "string" && candidate.generator.length <= 120))
+    && (candidate.midiFile === undefined || (typeof candidate.midiFile === "string" && candidate.midiFile.length <= 240))
+    && (candidate.midiSha256 === undefined || (typeof candidate.midiSha256 === "string" && /^[a-f0-9]{64}$/.test(candidate.midiSha256)))
     && (candidate.startPhrase === undefined || (Number.isInteger(candidate.startPhrase) && Number(candidate.startPhrase) >= 0 && Number(candidate.startPhrase) <= 10_000))
     && Number.isInteger(candidate.sampleRate) && Number(candidate.sampleRate) > 0
     && typeof candidate.buildRevision === "string" && candidate.buildRevision.length <= 80;

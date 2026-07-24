@@ -7,12 +7,15 @@ import { Waveform } from "./components/Waveform";
 import { useMeshAudio } from "./hooks/useMeshAudio";
 import { MAX_NODES } from "./types/mesh";
 import { JudgementPage } from "./pages/JudgementPage";
+import { ProofPage } from "./pages/ProofPage";
 
 const SESSION_SEED = 2;
 const INITIAL_VOLUME = 0.7;
 
 export function App() {
-  return window.location.pathname === "/judge" ? <JudgementPage /> : <MeshLabPage />;
+  if (window.location.pathname === "/judge") return <JudgementPage />;
+  if (window.location.pathname === "/proof") return <ProofPage />;
+  return <MeshLabPage />;
 }
 
 function MeshLabPage() {

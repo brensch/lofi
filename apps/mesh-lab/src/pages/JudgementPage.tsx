@@ -3,10 +3,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { AppNavigation } from "../components/AppNavigation";
 import { Waveform } from "../components/Waveform";
-import {
-  useJudgementAudio,
-} from "../hooks/useJudgementAudio";
-import { candidateKey, CANDIDATE_BARS, newCandidate } from "../lib/candidateProfiles";
+import { useCorpusJudgementAudio } from "../hooks/useCorpusJudgementAudio";
+import type { JudgementRuntime } from "../hooks/useJudgementAudio";
 import {
   downloadJudgements,
   judgementSessionId,
@@ -14,54 +12,79 @@ import {
   retryPendingJudgements,
   storeJudgement,
 } from "../lib/judgements";
+import { loadMidiStudy, MIDI_STUDY_CORPUS } from "../lib/midiStudy";
 import type { CandidateIdentity, JudgementRecord, JudgementVerdict, StoredJudgement } from "../types/judgement";
 import { APP_VERSION } from "../version";
 
+const BARS = 8;
 const INITIAL_VOLUME = 0.7;
-const POSITIVE_TAGS = ["Groove", "Melody", "Drums", "Bass", "Texture", "Evolution", "Mix"];
+const POSITIVE_TAGS = ["Groove", "Melody", "Harmony", "Drums", "Bass", "Natural phrasing", "Texture", "Mix"];
 const PROBLEM_TAGS = [
+  "Robotic",
+  "Bad harmony",
+  "Weak melody",
   "Timing",
-  "Playback glitch",
   "Repetitive",
   "Harsh bass",
-  "Weak melody",
   "Bad samples",
   "Too sparse",
   "Too busy",
   "Not lo-fi",
   "Mix balance",
+  "Playback glitch",
 ];
 
 export function JudgementPage() {
   const initialRecords = useMemo(loadJudgements, []);
-  const seenCandidatesRef = useRef(new Set(initialRecords.map((item) => candidateKey({
-    seed: item.record.candidate.seed,
-    startPhrase: item.record.candidate.startPhrase ?? 0,
-  }))));
   const sessionIdRef = useRef(judgementSessionId());
   const completedAtRef = useRef(0);
   const debugStatusTimerRef = useRef(0);
-  const [candidate, setCandidate] = useState(() => newCandidate(
-    initialRecords.length + 1,
-    initialRecords.at(-1)?.record.candidate,
-    seenCandidatesRef.current,
-  ));
+  const [candidates, setCandidates] = useState<CandidateIdentity[]>([]);
+  const [candidateIndex, setCandidateIndex] = useState(0);
+  const [corpusError, setCorpusError] = useState("");
   const [note, setNote] = useState("");
-  const [records, setRecords] = useState(initialRecords);
+  const [allRecords, setAllRecords] = useState(initialRecords);
   const [replayCount, setReplayCount] = useState(0);
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [debugStatus, setDebugStatus] = useState("Copy debug");
   const [volume, setVolume] = useState(INITIAL_VOLUME);
-  const audio = useJudgementAudio(INITIAL_VOLUME);
+  const audio = useCorpusJudgementAudio(INITIAL_VOLUME);
+  const records = useMemo(
+    () => allRecords.filter((item) => item.record.candidate.corpusId === MIDI_STUDY_CORPUS),
+    [allRecords],
+  );
+  const candidate = candidates[candidateIndex];
   const pendingCount = records.filter((item) => !item.synced).length;
   const likes = records.filter((item) => item.record.verdict === "like").length;
-  const progress = Math.min(1, audio.elapsedMs / candidate.durationMs);
-  const currentBar = Math.min(CANDIDATE_BARS, Math.floor(progress * CANDIDATE_BARS) + 1);
+  const progress = candidate ? Math.min(1, audio.elapsedMs / candidate.durationMs) : 0;
+  const currentBar = Math.min(BARS, Math.floor(progress * BARS) + 1);
+  const complete = candidates.length === 10 && candidateIndex >= candidates.length;
 
   useEffect(() => {
-    void retryPendingJudgements().then(setRecords);
-    return () => window.clearTimeout(debugStatusTimerRef.current);
+    let cancelled = false;
+    void loadMidiStudy()
+      .then((loadedCandidates) => {
+        if (cancelled) return;
+        const judged = new Set(
+          initialRecords
+            .filter((item) => item.record.candidate.corpusId === MIDI_STUDY_CORPUS)
+            .map((item) => item.record.candidate.assetId),
+        );
+        const nextIndex = loadedCandidates.findIndex((item) => !judged.has(item.assetId));
+        setCandidates(loadedCandidates);
+        setCandidateIndex(nextIndex < 0 ? loadedCandidates.length : nextIndex);
+      })
+      .catch((cause) => {
+        if (!cancelled) setCorpusError(cause instanceof Error ? cause.message : String(cause));
+      });
+    void retryPendingJudgements().then((storedRecords) => {
+      if (!cancelled) setAllRecords(storedRecords);
+    });
+    return () => {
+      cancelled = true;
+      window.clearTimeout(debugStatusTimerRef.current);
+    };
   }, []);
 
   useEffect(() => {
@@ -75,17 +98,15 @@ export function JudgementPage() {
   };
 
   const replay = async () => {
+    if (!candidate) return;
     setReplayCount((count) => count + 1);
     await audio.start(candidate);
   };
 
   const submit = useCallback(async (verdict: JudgementVerdict) => {
-    if (audio.runtime !== "complete" || submitting) return;
+    if (!candidate || audio.runtime !== "complete" || submitting) return;
     setSubmitting(true);
-    const identity: CandidateIdentity = {
-      ...candidate,
-      sampleRate: audio.sampleRate,
-    };
+    const identity: CandidateIdentity = { ...candidate, sampleRate: audio.sampleRate };
     const record: JudgementRecord = {
       candidate: identity,
       decisionMs: Math.max(0, Math.round(performance.now() - completedAtRef.current)),
@@ -100,15 +121,15 @@ export function JudgementPage() {
       verdict,
     };
     const nextRecords = await storeJudgement(record);
-    setRecords(nextRecords);
+    setAllRecords(nextRecords);
     setNote("");
     setReplayCount(0);
     setSelectedTags([]);
-    const next = newCandidate(candidate.sequence + 1, candidate, seenCandidatesRef.current);
-    setCandidate(next);
+    const nextIndex = candidateIndex + 1;
+    setCandidateIndex(nextIndex);
     setSubmitting(false);
-    await audio.start(next);
-  }, [audio, candidate, note, replayCount, selectedTags, submitting]);
+    if (candidates[nextIndex]) await audio.start(candidates[nextIndex]);
+  }, [audio, candidate, candidateIndex, candidates, note, replayCount, selectedTags, submitting]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -128,7 +149,9 @@ export function JudgementPage() {
 
   const copyDebugState = async () => {
     try {
-      const snapshot = await audio.debugSnapshot(candidate);
+      const snapshot = candidate
+        ? await audio.debugSnapshot(candidate)
+        : JSON.stringify({ appVersion: APP_VERSION, corpusError, candidateIndex, candidates: candidates.length }, null, 2);
       await copyText(snapshot);
       setDebugStatus("Copied");
     } catch {
@@ -146,26 +169,22 @@ export function JudgementPage() {
           <span className="brand-name"><strong>LOFI MESH</strong><small>v{APP_VERSION}</small></span>
           <AppNavigation active="judge" />
         </div>
-        <div className={`transport-status ${audio.runtime === "playing" ? "running" : audio.runtime === "error" ? "error" : ""}`} role="status">
+        <div className={`transport-status ${audio.runtime === "playing" ? "running" : audio.runtime === "error" || corpusError ? "error" : ""}`} role="status">
           <span className="status-dot" />
-          <span>{runtimeLabel(audio.runtime)}</span>
+          <span>{complete ? "Study complete" : runtimeLabel(audio.runtime, candidates.length)}</span>
         </div>
         <div className="header-actions">
-          <button className="secondary-button" type="button" onClick={copyDebugState}>
-            <Copy size={15} /> {debugStatus}
-          </button>
-          <button className="secondary-button" type="button" disabled={!records.length} onClick={() => downloadJudgements(records)}>
-            <Download size={15} /> Export
-          </button>
+          <button className="secondary-button" type="button" onClick={copyDebugState}><Copy size={15} /> {debugStatus}</button>
+          <button className="secondary-button" type="button" disabled={!records.length} onClick={() => downloadJudgements(records)}><Download size={15} /> Export</button>
         </div>
       </header>
 
-      {audio.error && <div className="error-banner" role="alert">{audio.error}</div>}
+      {(audio.error || corpusError) && <div className="error-banner" role="alert">{audio.error || corpusError}</div>}
       <main className="judgement-workspace">
         <aside className="study-sidebar">
-          <div className="panel-heading"><p>LISTENING SESSION</p><span>Personal taste dataset</span></div>
+          <div className="panel-heading"><p>TEXT-TO-MIDI STUDY</p><span>Ten blinded lo-fi renders</span></div>
           <section className="study-stats" aria-label="Session results">
-            <StudyStat label="Judged" value={records.length} />
+            <StudyStat label="Judged" value={`${records.length}/10`} />
             <StudyStat label="Liked" value={likes} />
             <StudyStat label="Rate" value={records.length ? `${Math.round((likes / records.length) * 100)}%` : "--"} />
           </section>
@@ -188,50 +207,61 @@ export function JudgementPage() {
 
         <section className="judgement-stage" aria-label="Listening candidate">
           <Waveform analyser={audio.analyser} running={audio.runtime === "playing"} />
-          <div className="candidate-heading">
-            <div><p>CANDIDATE</p><h1>{String(candidate.sequence).padStart(3, "0")}</h1></div>
-            <span>{CANDIDATE_BARS} bars · {candidate.bpm} BPM · {candidate.nodeCount} modules</span>
-          </div>
-          <div className="bar-progress" aria-label={`Bar ${currentBar} of ${CANDIDATE_BARS}`}>
-            {Array.from({ length: CANDIDATE_BARS }, (_, index) => {
-              const barProgress = Math.max(0, Math.min(1, progress * CANDIDATE_BARS - index));
-              return <i key={index}><b style={{ transform: `scaleX(${barProgress})` }} /></i>;
-            })}
-          </div>
+          {complete ? (
+            <div className="study-complete">
+              <Check size={30} />
+              <h1>Ten of ten reviewed</h1>
+              <p>Your ratings and notes are saved. Exporting is optional; the server already has the synced records.</p>
+              <button className="secondary-button" type="button" onClick={() => downloadJudgements(records)}><Download size={15} /> Export results</button>
+            </div>
+          ) : candidate ? (
+            <>
+              <div className="candidate-heading">
+                <div><p>CANDIDATE</p><h1>{String(candidate.sequence).padStart(3, "0")}</h1></div>
+                <span>{BARS} bars · {candidate.bpm} BPM · text-to-MIDI</span>
+              </div>
+              <div className="bar-progress" aria-label={`Bar ${currentBar} of ${BARS}`}>
+                {Array.from({ length: BARS }, (_, index) => {
+                  const barProgress = Math.max(0, Math.min(1, progress * BARS - index));
+                  return <i key={index}><b style={{ transform: `scaleX(${barProgress})` }} /></i>;
+                })}
+              </div>
 
-          <div className={`candidate-body ${audio.runtime === "complete" ? "rating" : ""}`}>
-            {audio.runtime === "idle" || audio.runtime === "error" ? (
-              <button className="start-candidate" type="button" onClick={() => audio.start(candidate)}>
-                <Play size={18} fill="currentColor" /> Start sample
-              </button>
-            ) : audio.runtime === "loading" ? (
-              <div className="candidate-wait"><span className="loading-meter" /><strong>Preparing candidate</strong></div>
-            ) : audio.runtime === "playing" || audio.runtime === "paused" ? (
-              <div className="playback-control">
-                <button className="round-control" type="button" title={audio.runtime === "playing" ? "Pause" : "Resume"} aria-label={audio.runtime === "playing" ? "Pause" : "Resume"} onClick={audio.togglePause}>
-                  {audio.runtime === "playing" ? <Pause size={25} fill="currentColor" /> : <Play size={25} fill="currentColor" />}
-                </button>
-                <strong>BAR {currentBar} / {CANDIDATE_BARS}</strong>
-                <span>{formatRemaining(candidate.durationMs - audio.elapsedMs)}</span>
+              <div className={`candidate-body ${audio.runtime === "complete" ? "rating" : ""}`}>
+                {audio.runtime === "idle" || audio.runtime === "error" ? (
+                  <button className="start-candidate" type="button" onClick={() => audio.start(candidate)}><Play size={18} fill="currentColor" /> Start sample</button>
+                ) : audio.runtime === "loading" ? (
+                  <div className="candidate-wait"><span className="loading-meter" /><strong>Loading rendered performance</strong></div>
+                ) : audio.runtime === "playing" || audio.runtime === "paused" ? (
+                  <div className="playback-control">
+                    <button className="round-control" type="button" title={audio.runtime === "playing" ? "Pause" : "Resume"} aria-label={audio.runtime === "playing" ? "Pause" : "Resume"} onClick={audio.togglePause}>
+                      {audio.runtime === "playing" ? <Pause size={25} fill="currentColor" /> : <Play size={25} fill="currentColor" />}
+                    </button>
+                    <strong>BAR {currentBar} / {BARS}</strong>
+                    <span>{formatRemaining(candidate.durationMs - audio.elapsedMs)}</span>
+                  </div>
+                ) : (
+                  <div className="rating-layout">
+                    <div className="feedback-fields">
+                      <FeedbackGroup label="Worked" options={POSITIVE_TAGS} selected={selectedTags} onToggle={toggleTag} />
+                      <FeedbackGroup label="Problems" options={PROBLEM_TAGS} selected={selectedTags} onToggle={toggleTag} />
+                      <label className="note-field">
+                        <span>Notes <small>Optional</small></span>
+                        <textarea maxLength={600} rows={3} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Specific moment, instrument, or feeling" />
+                      </label>
+                    </div>
+                    <div className="verdict-controls">
+                      <button className="verdict-button dislike" type="button" title="Dislike" aria-label="Dislike this candidate" disabled={submitting} onClick={() => submit("dislike")}><X size={31} /></button>
+                      <button className="replay-button" type="button" title="Replay candidate" aria-label="Replay candidate" disabled={submitting} onClick={replay}><RotateCcw size={18} /></button>
+                      <button className="verdict-button like" type="button" title="Like" aria-label="Like this candidate" disabled={submitting} onClick={() => submit("like")}><Check size={31} /></button>
+                    </div>
+                  </div>
+                )}
               </div>
-            ) : (
-              <div className="rating-layout">
-                <div className="feedback-fields">
-                  <FeedbackGroup label="Worked" options={POSITIVE_TAGS} selected={selectedTags} onToggle={toggleTag} />
-                  <FeedbackGroup label="Problems" options={PROBLEM_TAGS} selected={selectedTags} onToggle={toggleTag} />
-                  <label className="note-field">
-                    <span>Notes <small>Optional</small></span>
-                    <textarea maxLength={600} rows={3} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Specific moment, instrument, or feeling" />
-                  </label>
-                </div>
-                <div className="verdict-controls">
-                  <button className="verdict-button dislike" type="button" title="Dislike" aria-label="Dislike this candidate" disabled={submitting} onClick={() => submit("dislike")}><X size={31} /></button>
-                  <button className="replay-button" type="button" title="Replay candidate" aria-label="Replay candidate" disabled={submitting} onClick={replay}><RotateCcw size={18} /></button>
-                  <button className="verdict-button like" type="button" title="Like" aria-label="Like this candidate" disabled={submitting} onClick={() => submit("like")}><Check size={31} /></button>
-                </div>
-              </div>
-            )}
-          </div>
+            </>
+          ) : (
+            <div className="candidate-wait corpus-loading"><span className="loading-meter" /><strong>Loading ten candidates</strong></div>
+          )}
         </section>
       </main>
     </div>
@@ -239,10 +269,7 @@ export function JudgementPage() {
 }
 
 async function copyText(text: string) {
-  if (navigator.clipboard?.writeText) {
-    await navigator.clipboard.writeText(text);
-    return;
-  }
+  if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(text);
   const field = document.createElement("textarea");
   field.value = text;
   field.style.position = "fixed";
@@ -254,18 +281,19 @@ async function copyText(text: string) {
   if (!copied) throw new Error("Clipboard is unavailable");
 }
 
-function runtimeLabel(runtime: ReturnType<typeof useJudgementAudio>["runtime"]) {
+function runtimeLabel(runtime: JudgementRuntime, candidateCount: number) {
+  if (!candidateCount) return "Loading corpus";
   if (runtime === "playing") return "Candidate playing";
   if (runtime === "paused") return "Candidate paused";
   if (runtime === "complete") return "Ready to judge";
-  if (runtime === "loading") return "Preparing audio";
+  if (runtime === "loading") return "Loading audio";
   if (runtime === "error") return "Could not start";
   return "Ready to listen";
 }
 
 function formatRemaining(remainingMs: number) {
   const seconds = Math.max(0, Math.ceil(remainingMs / 1_000));
-  return `0:${String(seconds).padStart(2, "0")}`;
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
 function StudyStat({ label, value }: { label: string; value: number | string }) {
@@ -290,7 +318,7 @@ function RecentJudgements({ records }: { records: StoredJudgement[] }) {
   const recent = records.slice(-6).reverse();
   return (
     <section className="recent-judgements">
-      <header><span>Recent</span><strong>{records.length}</strong></header>
+      <header><span>Reviewed</span><strong>{records.length}/10</strong></header>
       {recent.length ? recent.map(({ record, synced }) => (
         <div key={record.id}>
           <span className={record.verdict}>{record.verdict === "like" ? <Check size={12} /> : <X size={12} />}</span>

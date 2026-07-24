@@ -1,10 +1,16 @@
 export type JudgementVerdict = "dislike" | "like";
 
 export interface CandidateIdentity {
+  assetId?: string;
+  audioFile?: string;
   bars: 8;
   bpm: number;
   buildRevision: string;
+  corpusId?: string;
   durationMs: number;
+  generator?: string;
+  midiFile?: string;
+  midiSha256?: string;
   nodeCount: 3;
   profileId: string;
   sampleRate: number;

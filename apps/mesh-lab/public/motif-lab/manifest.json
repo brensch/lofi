@@ -1,0 +1,337 @@
+{
+  "schemaVersion": 2,
+  "title": "After You've Gone",
+  "composers": [
+    "Turner Layton",
+    "Henry Creamer"
+  ],
+  "year": 1918,
+  "sourceUrl": "https://github.com/Impro-Visor/Impro-Visor/blob/master/leadsheets/melodies/AfterYouveGone.ls",
+  "bpm": 74.0,
+  "bars": 8,
+  "beats": 32,
+  "sampleRate": 48000,
+  "loopFrames": 1245405,
+  "durationSeconds": 25.9459375,
+  "seed": 20260717,
+  "channels": {
+    "melody": [
+      {
+        "id": "head",
+        "label": "Straight head",
+        "description": "The complete written melody, played late and softly.",
+        "file": "stems/melody-head.ogg",
+        "metrics": {
+          "duration_seconds": 25.946,
+          "peak_dbfs": -15.489,
+          "rms_dbfs": -26.411,
+          "clipped_samples": 0,
+          "low_band_ratio": 0.0004,
+          "high_band_ratio": 0.0
+        }
+      },
+      {
+        "id": "space",
+        "label": "Leave space",
+        "description": "A reduced head with longer answers and deliberate rests.",
+        "file": "stems/melody-space.ogg",
+        "metrics": {
+          "duration_seconds": 25.946,
+          "peak_dbfs": -13.508,
+          "rms_dbfs": -29.704,
+          "clipped_samples": 0,
+          "low_band_ratio": 0.207,
+          "high_band_ratio": 0.0
+        }
+      },
+      {
+        "id": "turns",
+        "label": "Little turns",
+        "description": "The head with restrained grace notes and octave replies.",
+        "file": "stems/melody-turns.ogg",
+        "metrics": {
+          "duration_seconds": 25.946,
+          "peak_dbfs": -15.487,
+          "rms_dbfs": -26.605,
+          "clipped_samples": 0,
+          "low_band_ratio": 0.0004,
+          "high_band_ratio": 0.0
+        }
+      }
+    ],
+    "keys": [
+      {
+        "id": "velvet",
+        "label": "Velvet voicings",
+        "description": "Rolled ninth voicings with long, overlapping tails.",
+        "file": "stems/keys-velvet.ogg",
+        "metrics": {
+          "duration_seconds": 25.946,
+          "peak_dbfs": -12.028,
+          "rms_dbfs": -26.25,
+          "clipped_samples": 0,
+          "low_band_ratio": 0.2236,
+          "high_band_ratio": 0.0
+        }
+      },
+      {
+        "id": "pocket",
+        "label": "Pocket stabs",
+        "description": "Short syncopated comping that stays out of the lead.",
+        "file": "stems/keys-pocket.ogg",
+        "metrics": {
+          "duration_seconds": 25.946,
+          "peak_dbfs": -12.6,
+          "rms_dbfs": -28.809,
+          "clipped_samples": 0,
+          "low_band_ratio": 0.0211,
+          "high_band_ratio": 0.0
+        }
+      },
+      {
+        "id": "broken",
+        "label": "Broken chords",
+        "description": "Quiet arpeggiated voicings moving through the changes.",
+        "file": "stems/keys-broken.ogg",
+        "metrics": {
+          "duration_seconds": 25.946,
+          "peak_dbfs": -19.714,
+          "rms_dbfs": -31.605,
+          "clipped_samples": 0,
+          "low_band_ratio": 0.2477,
+          "high_band_ratio": 0.0
+        }
+      }
+    ],
+    "bass": [
+      {
+        "id": "anchor",
+        "label": "Root anchor",
+        "description": "Sparse roots and fifths with a deep center.",
+        "file": "stems/bass-anchor.ogg",
+        "metrics": {
+          "duration_seconds": 25.946,
+          "peak_dbfs": -13.061,
+          "rms_dbfs": -32.248,
+          "clipped_samples": 0,
+          "low_band_ratio": 0.9916,
+          "high_band_ratio": 0.0
+        }
+      },
+      {
+        "id": "walk",
+        "label": "Walking line",
+        "description": "Chord tones and chromatic approaches on each quarter.",
+        "file": "stems/bass-walk.ogg",
+        "metrics": {
+          "duration_seconds": 25.946,
+          "peak_dbfs": -13.867,
+          "rms_dbfs": -31.027,
+          "clipped_samples": 0,
+          "low_band_ratio": 0.9916,
+          "high_band_ratio": 0.0
+        }
+      },
+      {
+        "id": "bounce",
+        "label": "Bass bounce",
+        "description": "Syncopated roots, octaves, and short pickups.",
+        "file": "stems/bass-bounce.ogg",
+        "metrics": {
+          "duration_seconds": 25.946,
+          "peak_dbfs": -12.386,
+          "rms_dbfs": -30.376,
+          "clipped_samples": 0,
+          "low_band_ratio": 0.9899,
+          "high_band_ratio": 0.0
+        }
+      }
+    ],
+    "drums": [
+      {
+        "id": "late",
+        "label": "Late pocket",
+        "description": "Soft snare, swung hats, and kicks behind the grid.",
+        "file": "stems/drums-late.ogg",
+        "metrics": {
+          "duration_seconds": 25.946,
+          "peak_dbfs": -10.236,
+          "rms_dbfs": -35.847,
+          "clipped_samples": 0,
+          "low_band_ratio": 0.8681,
+          "high_band_ratio": 0.0006
+        }
+      },
+      {
+        "id": "rim",
+        "label": "Rim and dust",
+        "description": "Sparse rim clicks, foot hats, and a restrained kick.",
+        "file": "stems/drums-rim.ogg",
+        "metrics": {
+          "duration_seconds": 25.946,
+          "peak_dbfs": -15.225,
+          "rms_dbfs": -43.136,
+          "clipped_samples": 0,
+          "low_band_ratio": 0.9573,
+          "high_band_ratio": 0.0004
+        }
+      },
+      {
+        "id": "broken",
+        "label": "Broken beat",
+        "description": "Busier ghost notes and an offset kick conversation.",
+        "file": "stems/drums-broken.ogg",
+        "metrics": {
+          "duration_seconds": 25.946,
+          "peak_dbfs": -13.56,
+          "rms_dbfs": -36.161,
+          "clipped_samples": 0,
+          "low_band_ratio": 0.8431,
+          "high_band_ratio": 0.0017
+        }
+      }
+    ],
+    "texture": [
+      {
+        "id": "tape",
+        "label": "Tape air",
+        "description": "Filtered tape hiss with slow level drift.",
+        "file": "stems/texture-tape.ogg",
+        "metrics": {
+          "duration_seconds": 25.946,
+          "peak_dbfs": -38.54,
+          "rms_dbfs": -54.64,
+          "clipped_samples": 0,
+          "low_band_ratio": 0.0081,
+          "high_band_ratio": 0.2409
+        }
+      },
+      {
+        "id": "vinyl",
+        "label": "Vinyl floor",
+        "description": "Low surface noise with infrequent quiet ticks.",
+        "file": "stems/texture-vinyl.ogg",
+        "metrics": {
+          "duration_seconds": 25.946,
+          "peak_dbfs": -36.014,
+          "rms_dbfs": -53.799,
+          "clipped_samples": 0,
+          "low_band_ratio": 0.0024,
+          "high_band_ratio": 0.2864
+        }
+      },
+      {
+        "id": "room",
+        "label": "Night room",
+        "description": "A dark, barely moving stereo room bed.",
+        "file": "stems/texture-room.ogg",
+        "metrics": {
+          "duration_seconds": 25.946,
+          "peak_dbfs": -47.786,
+          "rms_dbfs": -61.992,
+          "clipped_samples": 0,
+          "low_band_ratio": 0.0912,
+          "high_band_ratio": 0.0364
+        }
+      }
+    ]
+  },
+  "themes": [
+    {
+      "id": "after-hours",
+      "label": "After hours",
+      "selections": {
+        "melody": "head",
+        "keys": "velvet",
+        "bass": "anchor",
+        "drums": "late",
+        "texture": "tape"
+      }
+    },
+    {
+      "id": "corner-table",
+      "label": "Corner table",
+      "selections": {
+        "melody": "space",
+        "keys": "pocket",
+        "bass": "walk",
+        "drums": "rim",
+        "texture": "room"
+      }
+    },
+    {
+      "id": "loose-leaf",
+      "label": "Loose leaf",
+      "selections": {
+        "melody": "turns",
+        "keys": "broken",
+        "bass": "bounce",
+        "drums": "broken",
+        "texture": "vinyl"
+      }
+    }
+  ],
+  "defaultTheme": "after-hours",
+  "changes": [
+    {
+      "beat": 0,
+      "duration": 4,
+      "symbol": "F6/9"
+    },
+    {
+      "beat": 4,
+      "duration": 4,
+      "symbol": "Fm9"
+    },
+    {
+      "beat": 8,
+      "duration": 2,
+      "symbol": "Cmaj9"
+    },
+    {
+      "beat": 10,
+      "duration": 2,
+      "symbol": "Em7"
+    },
+    {
+      "beat": 12,
+      "duration": 2,
+      "symbol": "Cmaj9"
+    },
+    {
+      "beat": 14,
+      "duration": 2,
+      "symbol": "A7b9"
+    },
+    {
+      "beat": 16,
+      "duration": 4,
+      "symbol": "D9"
+    },
+    {
+      "beat": 20,
+      "duration": 4,
+      "symbol": "G13"
+    },
+    {
+      "beat": 24,
+      "duration": 4,
+      "symbol": "C6/9"
+    },
+    {
+      "beat": 28,
+      "duration": 2,
+      "symbol": "C6/9"
+    },
+    {
+      "beat": 30,
+      "duration": 2,
+      "symbol": "C7b9"
+    }
+  ],
+  "sampleLibraries": [
+    "jRhodes3c \u00b7 1977 Rhodes Mark I \u00b7 five velocity layers",
+    "VSCO 2 CE \u00b7 upright bass pizzicato \u00b7 velocity and round-robin samples",
+    "Salamander Drumkit \u00b7 500+ acoustic hits \u00b7 velocity and random round robins"
+  ]
+}

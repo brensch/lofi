@@ -50,6 +50,16 @@
   }
   .btn:hover { border-color: var(--accent2); }
   .btn.new { background: #1d3020; border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .fid { font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px; vertical-align: 2px; }
+  .fid.good { background: #1d3020; color: var(--accent); }
+  .fid.mid  { background: #322a18; color: #e8c56a; }
+  .fid.poor { background: #331d1d; color: #ef8f8f; }
+  .votes { float: right; }
+  .vbtn { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px;
+          padding: 3px 9px; cursor: pointer; font-size: 14px; opacity: .55; }
+  .vbtn.sel, .vbtn:hover { opacity: 1; }
+  .vbtn.sel.up { border-color: var(--accent); background: #1d3020; }
+  .vbtn.sel.down { border-color: #ef8f8f; background: #331d1d; }
   a { color: var(--accent2); }
 </style>
 </head>
@@ -82,9 +92,27 @@ function voiceChips(g) {
   return `<div class="meta" style="margin-top:-8px">${g.palette ? "🎨 " + g.palette + " · " : ""}voices — ${bits.join(" · ")}</div>`;
 }
 
+function fidelityChip(g) {
+  const f = g.fidelity || {};
+  if (typeof f.overall !== "number") return "";
+  const pct = Math.round(f.overall * 100);
+  const cls = f.overall >= 0.6 ? "good" : f.overall >= 0.4 ? "mid" : "poor";
+  const lanes = Object.entries(f).filter(([k]) => k !== "overall")
+    .map(([k, v]) => `${k} ${Math.round(v.score * 100)}`).join(" · ");
+  return `<span class="fid ${cls}" title="${lanes}">fidelity ${pct}%</span>`;
+}
+
+function voteButtons(g) {
+  const v = myVotes[g.id];
+  return `<span class="votes" data-id="${g.id}">
+    <button class="vbtn up ${v === "up" ? "sel" : ""}" data-v="up">👍</button>
+    <button class="vbtn down ${v === "down" ? "sel" : ""}" data-v="down">👎</button>
+  </span>`;
+}
+
 function card(g) {
   return `<div class="card">
-    <h2>#${g.index} · ${g.key} ${g.key_mode} · ${g.tempo_bpm} BPM${g.mood ? " · " + g.mood : ""}</h2>
+    <h2>#${g.index} · ${g.key} ${g.key_mode} · ${g.tempo_bpm} BPM${g.mood ? " · " + g.mood : ""} ${fidelityChip(g)} ${voteButtons(g)}</h2>
     <div class="meta">chart <span class="chart">${g.chart}</span> · ${g.duration_s}s · seed ${g.seed} · ${g.phrase_total} phrases mined</div>
     ${voiceChips(g)}
     <div class="ab">
@@ -104,6 +132,32 @@ function card(g) {
 }
 
 let shownIds = new Set();
+let myVotes = {};
+
+async function loadVotes() {
+  try {
+    const res = await fetch("votes.jsonl?t=" + Date.now(), { cache: "no-store" });
+    if (!res.ok) return;
+    for (const line of (await res.text()).split("\n")) {
+      if (!line.trim()) continue;
+      try { const v = JSON.parse(line); myVotes[v.id] = v.verdict; } catch {}
+    }
+  } catch {}
+}
+
+document.addEventListener("click", async (e) => {
+  const btn = e.target.closest(".vbtn");
+  if (!btn) return;
+  const id = btn.closest(".votes").dataset.id;
+  const verdict = btn.dataset.v;
+  myVotes[id] = verdict;
+  for (const b of btn.closest(".votes").querySelectorAll(".vbtn")) b.classList.remove("sel");
+  btn.classList.add("sel");
+  try {
+    await fetch("/vote", { method: "POST", headers: {"Content-Type": "application/json"},
+                           body: JSON.stringify({ id, verdict }) });
+  } catch {}
+});
 
 function renderStats(gens) {
   const totals = {};
@@ -154,7 +208,7 @@ async function checkNew() {
 
 document.getElementById("newpill").addEventListener("click", load);
 document.getElementById("reloadbtn").addEventListener("click", load);
-load();
+loadVotes().then(load);
 setInterval(checkNew, 30000);
 </script>
 </body>

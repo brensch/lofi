@@ -50,6 +50,7 @@ from harvest import (  # noqa: E402
 from transcribe import predict_notes  # noqa: E402
 
 import render as render_mod  # noqa: E402  (tools/phrase-lab/render.py)
+import fidelity as fidelity_mod  # noqa: E402  (tools/phrase-lab/fidelity.py)
 
 # ---------------------------------------------------------------------------
 # Musical vocabulary (matches the runtime `music::score` engine).
@@ -851,10 +852,29 @@ def mine_run(run: Path, chart: Chart, out_path: Path, seen: set[tuple],
                 drum_bank = extract_drum_bank(drums)
             except Exception:
                 drum_bank = {}
+        # The reward: solo-render each lane and score it against its own stem.
+        fidelity: dict = {}
+        try:
+            mix = run / "mix.wav"
+            dur = 0.0
+            if mix.exists():
+                import soundfile as _sf
+                info = _sf.info(str(mix))
+                dur = info.frames / info.samplerate
+            fidelity = fidelity_mod.score_generation(
+                lane_notes, lane_audio, gallery_hits, drums, TARGET_RATE,
+                banks, drum_bank, dur or 30.0, from_grid,
+            )
+        except Exception as error:
+            print(f"  fidelity error: {error}", file=sys.stderr)
+        if fidelity:
+            with (gallery_dir / "fidelity-log.jsonl").open("a") as handle:
+                handle.write(json.dumps({"id": run.name, "index": gen_index,
+                                         "fidelity": fidelity}) + "\n")
         try:
             _write_gallery_entry(gallery_dir, gen_index, chart, run, lane_notes,
                                  gallery_hits, local_counts, alignment,
-                                 banks, drum_bank)
+                                 banks, drum_bank, fidelity)
         except Exception as error:  # never let the gallery break the mining loop
             print(f"  gallery render error: {error}", file=sys.stderr)
 
@@ -867,7 +887,8 @@ def _write_gallery_entry(gallery_dir: Path, gen_index: int, chart: Chart, run: P
                          local_counts: dict[str, int],
                          alignment: dict | None = None,
                          banks: dict[str, list[render_mod.SampleVoice]] | None = None,
-                         drum_bank: dict[str, list[np.ndarray]] | None = None) -> None:
+                         drum_bank: dict[str, list[np.ndarray]] | None = None,
+                         fidelity: dict | None = None) -> None:
     """Save original + rendered-symbolic audio and update the gallery manifest."""
     manifest_path = gallery_dir / "manifest.json"
     manifest = {"generations": []}
@@ -965,6 +986,7 @@ def _write_gallery_entry(gallery_dir: Path, gen_index: int, chart: Chart, run: P
         "alignment": alignment,
         "voices": voices,
         "palette": chart.palette,
+        "fidelity": fidelity or {},
         "phrases": local_counts,
         "phrase_total": sum(local_counts.values()),
         "original": f"{entry_id}/original.wav",
@@ -1017,6 +1039,8 @@ def main() -> None:
     parser.add_argument("--analysis-python", type=Path, default=forge_mod.DEFAULT_ANALYSIS_PYTHON)
     parser.add_argument("--start-server", action="store_true")
     parser.add_argument("--mine-only", type=Path, help="skip generation; mine an existing run dir with source.json")
+    parser.add_argument("--keep-audio", action="store_true",
+                        help="keep run WAVs after mining (for building bench fixtures)")
     args = parser.parse_args()
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -1068,11 +1092,12 @@ def main() -> None:
                 continue
             finally:
                 # keep disk bounded overnight: drop the heavy audio once mined
-                for wav in run.rglob("*.wav"):
-                    try:
-                        wav.unlink()
-                    except OSError:
-                        pass
+                if not args.keep_audio:
+                    for wav in run.rglob("*.wav"):
+                        try:
+                            wav.unlink()
+                        except OSError:
+                            pass
     finally:
         _write_summary(args.output.parent / "mine-summary.json", counts, rejections, generated)
         if process is not None:

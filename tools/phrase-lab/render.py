@@ -215,7 +215,8 @@ def render_performance(tonal: dict[str, list[ToneNote]], drums: list[tuple[float
                        banks: dict[str, list[SampleVoice]] | None = None,
                        drum_bank: dict[str, list[np.ndarray]] | None = None,
                        drum_sr: int = SR,
-                       palette: str = "") -> np.ndarray:
+                       palette: str = "",
+                       glue: bool = True) -> np.ndarray:
     """Render the capture. When per-generation sample banks are provided the
     notes play through the source's own instruments; synth patches (chosen
     from the requested palette) are only the fallback."""
@@ -270,12 +271,13 @@ def render_performance(tonal: dict[str, list[ToneNote]], drums: list[tuple[float
             else:
                 _add(buf, _hat(gain, rng), onset_s, 0.22)
 
-    # Lo-fi glue: a soft slapback, gentle saturation, and a warm top-end shelf.
-    delay = int(0.085 * SR)
-    buf[delay:] += 0.14 * buf[: n - delay]
-    buf = np.tanh(buf * 1.05).astype(np.float32)
-    b, a = sig.butter(2, 6800 / (SR / 2), btype="low")
-    buf = sig.lfilter(b, a, buf).astype(np.float32)
+    if glue:
+        # Lo-fi glue: soft slapback, gentle saturation, and a warm top shelf.
+        delay = int(0.085 * SR)
+        buf[delay:] += 0.14 * buf[: n - delay]
+        buf = np.tanh(buf * 1.05).astype(np.float32)
+        b, a = sig.butter(2, 6800 / (SR / 2), btype="low")
+        buf = sig.lfilter(b, a, buf).astype(np.float32)
 
     peak = float(np.max(np.abs(buf))) or 1.0
     return (buf / peak * 0.85).astype(np.float32)

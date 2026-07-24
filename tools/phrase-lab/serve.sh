@@ -14,10 +14,10 @@ cp "$REPO/tools/phrase-lab/gallery.html" "$GALLERY/index.html"
 
 # Kill any prior server on this port.
 pkill -f "http.server $PORT" 2>/dev/null || true
+pkill -f "gallery_server.py" 2>/dev/null || true
 sleep 1
 
-cd "$GALLERY"
-nohup python3 -m http.server "$PORT" --bind 0.0.0.0 > "$LOG" 2>&1 &
+nohup python3 "$REPO/tools/phrase-lab/gallery_server.py" "$GALLERY" "$PORT" > "$LOG" 2>&1 &
 echo "gallery server pid $! on 0.0.0.0:$PORT -> $LOG"
 # WSL is NAT-mode: the tailnet reaches this via the Windows-side rule
 #   tailscale.exe serve --bg --https 10000 http://127.0.0.1:8899

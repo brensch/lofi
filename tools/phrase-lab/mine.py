@@ -758,6 +758,24 @@ def _write_gallery_entry(gallery_dir: Path, gen_index: int, chart: Chart, run: P
     symbolic = render_mod.render_performance(tonal, hits, duration_s)
     render_mod.write_wav(entry / "symbolic.wav", symbolic)
 
+    # Keep the captured events so the symbolic side can be re-rendered later
+    # (stems are deleted after mining, so this is the only surviving record).
+    (entry / "notes.json").write_text(json.dumps({
+        "tonal": {
+            lane: [
+                {"start_s": round(n.start_s, 4), "end_s": round(n.end_s, 4),
+                 "midi": n.midi, "amp": round(n.amplitude, 4)}
+                for n in notes
+            ]
+            for lane, notes in lane_notes.items()
+        },
+        "drums": [
+            {"onset_s": round(s, 4), "voice": v, "amp": round(a, 4)}
+            for s, v, a in hits
+        ],
+        "duration_s": round(duration_s, 2),
+    }) + "\n")
+
     names = []
     for rel, quality in chart.slots:
         root = NOTE_NAMES[(chart.tonic_pc + rel) % 12]

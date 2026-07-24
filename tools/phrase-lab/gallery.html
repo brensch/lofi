@@ -43,7 +43,13 @@
   .lane { font-size: 11px; padding: 2px 8px; border-radius: 6px; background: #232834; border: 1px solid var(--line); color: var(--dim); }
   .lane b { color: var(--text); }
   .empty { color: var(--dim); text-align: center; padding: 60px 20px; }
-  .refresh { color: var(--dim); font-size: 12px; }
+  .refresh { color: var(--dim); font-size: 12px; margin-top: 10px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .btn {
+    background: var(--panel2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 999px; padding: 5px 14px; font-size: 12px; cursor: pointer;
+  }
+  .btn:hover { border-color: var(--accent2); }
+  .btn.new { background: #1d3020; border-color: var(--accent); color: var(--accent); font-weight: 600; }
   a { color: var(--accent2); }
 </style>
 </head>
@@ -54,7 +60,11 @@
     <b style="color:var(--accent)">symbolic capture</b> — the notes the miner transcribed, re-synthesized.
     Timbre on the symbolic side is a plain synth on purpose; listen to the <i>notes and groove</i> that were captured.</div>
   <div class="stats" id="stats"></div>
-  <div class="refresh" id="refresh"></div>
+  <div class="refresh">
+    <button id="reloadbtn" class="btn">↻ refresh list</button>
+    <button id="newpill" class="btn new" style="display:none"></button>
+    <span id="refresh"></span>
+  </div>
 </header>
 <main id="list"><div class="empty">Loading the harvest…</div></main>
 <script>
@@ -82,29 +92,59 @@ function card(g) {
   </div>`;
 }
 
+let shownIds = new Set();
+
+function renderStats(gens) {
+  const totals = {};
+  for (const g of gens) for (const [k,v] of Object.entries(g.phrases || {})) totals[k] = (totals[k]||0)+v;
+  const grand = Object.values(totals).reduce((a,b)=>a+b,0);
+  document.getElementById("stats").innerHTML =
+    `<span class="chip"><b>${gens.length}</b> passages</span>` +
+    `<span class="chip"><b>${grand}</b> phrases in these passages</span>` +
+    Object.entries(totals).map(([k,v]) => `<span class="chip">${k} <b>${v}</b></span>`).join("");
+}
+
+async function fetchManifest() {
+  const res = await fetch("manifest.json?t=" + Date.now(), { cache: "no-store" });
+  if (!res.ok) throw new Error(res.status);
+  const data = await res.json();
+  return data.generations || [];
+}
+
 async function load() {
   try {
-    const res = await fetch("manifest.json?t=" + Date.now(), { cache: "no-store" });
-    if (!res.ok) throw new Error(res.status);
-    const data = await res.json();
-    const gens = data.generations || [];
+    const gens = await fetchManifest();
     const list = document.getElementById("list");
-    if (!gens.length) { list.innerHTML = `<div class="empty">No harvested passages yet — the miner is warming up. This page refreshes itself.</div>`; }
+    if (!gens.length) { list.innerHTML = `<div class="empty">No harvested passages yet — the miner is warming up. Press refresh in a minute.</div>`; }
     else { list.innerHTML = gens.map(card).join(""); }
-    const totals = {};
-    for (const g of gens) for (const [k,v] of Object.entries(g.phrases || {})) totals[k] = (totals[k]||0)+v;
-    const grand = Object.values(totals).reduce((a,b)=>a+b,0);
-    document.getElementById("stats").innerHTML =
-      `<span class="chip"><b>${gens.length}</b> passages</span>` +
-      `<span class="chip"><b>${grand}</b> phrases in these passages</span>` +
-      Object.entries(totals).map(([k,v]) => `<span class="chip">${k} <b>${v}</b></span>`).join("");
-    document.getElementById("refresh").textContent = "updated " + new Date().toLocaleTimeString() + " · auto-refreshes every 30s";
+    shownIds = new Set(gens.map(g => g.id));
+    renderStats(gens);
+    document.getElementById("newpill").style.display = "none";
+    document.getElementById("refresh").textContent = "loaded " + new Date().toLocaleTimeString() + " — playback is never interrupted; new passages appear as a button";
   } catch (e) {
     document.getElementById("refresh").textContent = "waiting for the miner… (" + e + ")";
   }
 }
+
+// Quietly check for new passages. NEVER touches the cards or audio elements —
+// just lights up a pill you can click when you're ready.
+async function checkNew() {
+  try {
+    const gens = await fetchManifest();
+    const fresh = gens.filter(g => !shownIds.has(g.id)).length;
+    const pill = document.getElementById("newpill");
+    if (fresh > 0) {
+      pill.textContent = `▲ ${fresh} new passage${fresh > 1 ? "s" : ""} — click to load`;
+      pill.style.display = "inline-block";
+    }
+    renderStats(gens); // numbers only; safe while audio plays
+  } catch (e) { /* miner mid-write; try again next tick */ }
+}
+
+document.getElementById("newpill").addEventListener("click", load);
+document.getElementById("reloadbtn").addEventListener("click", load);
 load();
-setInterval(load, 30000);
+setInterval(checkNew, 30000);
 </script>
 </body>
 </html>

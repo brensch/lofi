@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a compact sample-only catalogue from completed content-forge runs."""
+"""Build a compact one-shot catalogue from completed content-forge runs."""
 
 from __future__ import annotations
 
@@ -110,18 +110,6 @@ def fade_one_shot(audio: np.ndarray, kind: str) -> np.ndarray:
     return result
 
 
-def smooth_loop(audio: np.ndarray) -> np.ndarray:
-    result = audio.copy()
-    count = min(len(result) // 8, int(TARGET_RATE * 0.001))
-    if count < 2:
-        return result
-    phase = np.linspace(0.0, np.pi / 2.0, count, dtype=np.float32)
-    fade = np.sin(phase) ** 2
-    result[:count] *= fade
-    result[-count:] *= fade[::-1]
-    return result
-
-
 def measure_source_grid(audio: np.ndarray, bpm: int) -> tuple[float, float]:
     """Return source beat phase and period relative to the requested grid."""
     target_period = 60.0 / max(bpm, 1)
@@ -226,14 +214,12 @@ class PackBuilder:
         self.output = output
         self.max_bytes = max_bytes
         self.source_budget = max_bytes // max(source_count, 1)
-        self.loop_budget = int(self.source_budget * 0.60)
         self.pack = bytearray()
         self.elements: list[Element] = []
         self.fingerprints: set[tuple[str, str]] = set()
         self.rejections: dict[str, int] = {}
         self.preview: list[np.ndarray] = []
         self.source_bytes: dict[str, int] = {}
-        self.source_loop_bytes: dict[str, int] = {}
 
     def reject(self, reason: str) -> None:
         self.rejections[reason] = self.rejections.get(reason, 0) + 1
@@ -244,27 +230,20 @@ class PackBuilder:
         *,
         kind: str,
         source: dict[str, object],
-        looped: bool,
-        bars: int = 0,
-        phase: int = 0,
         root: int | None = None,
         tags: list[str] | None = None,
     ) -> None:
+        if kind.endswith("_loop"):
+            raise ValueError("rendered music loops are forbidden in the one-shot pack")
         if dbfs_rms(audio) < SILENCE_RMS_DB:
             self.reject("quiet")
             return
-        if looped:
-            audio = smooth_loop(audio)
-        else:
-            audio = fade_one_shot(align_one_shot(audio, kind), kind)
-            if kind in DRUM_KINDS and len(audio) < int(TARGET_RATE * 0.03):
-                self.reject("short_drum_hit")
-                return
+        audio = fade_one_shot(align_one_shot(audio, kind), kind)
+        if kind in DRUM_KINDS and len(audio) < int(TARGET_RATE * 0.03):
+            self.reject("short_drum_hit")
+            return
         audio, applied_gain = normalize(audio)
         playback_gain = 1.0 / max(applied_gain, 1e-6)
-        if kind == "bass_loop":
-            target_rms_db = -21.0
-            playback_gain = 10.0 ** ((target_rms_db - dbfs_rms(audio)) / 20.0)
         identity = fingerprint(audio)
         dedupe_key = (kind, identity)
         if dedupe_key in self.fingerprints:
@@ -275,9 +254,6 @@ class PackBuilder:
         if self.source_bytes.get(source_id, 0) + len(encoded) > self.source_budget:
             self.reject("source_budget")
             return
-        if looped and self.source_loop_bytes.get(source_id, 0) + len(encoded) > self.loop_budget:
-            self.reject("loop_budget")
-            return
         if len(self.pack) + len(encoded) > self.max_bytes:
             self.reject("pack_full")
             return
@@ -285,8 +261,6 @@ class PackBuilder:
         offset = len(self.pack)
         self.pack.extend(encoded)
         self.source_bytes[source_id] = self.source_bytes.get(source_id, 0) + len(encoded)
-        if looped:
-            self.source_loop_bytes[source_id] = self.source_loop_bytes.get(source_id, 0) + len(encoded)
         rms = dbfs_rms(audio)
         energy = int(np.clip(round((rms + 42.0) / 30.0 * 255.0), 0, 255))
         self.elements.append(
@@ -298,9 +272,9 @@ class PackBuilder:
                 length=len(encoded),
                 sample_rate=TARGET_RATE,
                 gain=round(playback_gain, 4),
-                looped=looped,
-                bars=bars,
-                phase=phase,
+                looped=False,
+                bars=0,
+                phase=0,
                 bpm=int(source["bpm"]),
                 key=str(source["key"]),
                 mode=str(source["mode"]),
@@ -413,16 +387,8 @@ def harvest_run(builder: PackBuilder, run: Path, source: dict[str, object]) -> N
         "measured_beat_ms": round(measured_period * 1_000.0, 3),
         "stretch_ratio": round(target_period / measured_period, 6),
     }
-    beats_per_bar = 4
-    bar_frames = int(TARGET_RATE * 60.0 / requested_bpm * beats_per_bar)
-    stem_kinds = {
-        "drums": None,
-        "bass": "bass_loop",
-        "guitar": "melody_loop",
-        "piano": "harmony_loop",
-        "other": "texture_loop",
-    }
-    for stem, loop_kind in stem_kinds.items():
+    stems_to_harvest = ("drums", "bass", "guitar", "piano", "other")
+    for stem in stems_to_harvest:
         path = stems / f"{stem}.wav"
         if not path.exists():
             builder.reject("missing_stem")
@@ -430,20 +396,6 @@ def harvest_run(builder: PackBuilder, run: Path, source: dict[str, object]) -> N
         audio = conform_to_grid(
             load_mono(path), phase_seconds, measured_period, requested_bpm
         )
-        if loop_kind is not None:
-            loop_bars = 4
-            frames = bar_frames * loop_bars
-            if len(audio) >= frames:
-                builder.add(
-                    audio[:frames],
-                    kind=loop_kind,
-                    source=source,
-                    looped=True,
-                    bars=loop_bars,
-                    phase=0,
-                    tags=[stem, "ai-harvest"],
-                )
-
         envelope = librosa.onset.onset_strength(y=audio, sr=TARGET_RATE, hop_length=256)
         onset_frames = librosa.onset.onset_detect(
             onset_envelope=envelope,
@@ -491,7 +443,6 @@ def harvest_run(builder: PackBuilder, run: Path, source: dict[str, object]) -> N
                 candidate,
                 kind=kind,
                 source=source,
-                looped=False,
                 root=root,
                 tags=[stem, "one-shot", f"confidence:{confidence:.2f}"],
             )

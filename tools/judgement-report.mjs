@@ -3,6 +3,7 @@
 import fs from "node:fs";
 
 const filename = process.argv[2] ?? "target/listening-study/judgements.jsonl";
+const corpusId = process.argv[3];
 if (!fs.existsSync(filename)) {
   process.stdout.write(`No judgement data at ${filename}\n`);
   process.exit(0);
@@ -19,7 +20,9 @@ for (const line of fs.readFileSync(filename, "utf8").split("\n")) {
   }
 }
 
-const values = [...records.values()];
+const values = [...records.values()].filter((record) => (
+  !corpusId || record.candidate?.corpusId === corpusId
+));
 const likes = values.filter((record) => record.verdict === "like");
 const dislikes = values.filter((record) => record.verdict === "dislike");
 const tagStats = new Map();
@@ -33,7 +36,7 @@ for (const record of values) {
 }
 
 const percent = (part, total) => total ? `${Math.round((part / total) * 100)}%` : "--";
-process.stdout.write("Lofi listening study\n");
+process.stdout.write(`Lofi listening study${corpusId ? ` · ${corpusId}` : ""}\n`);
 process.stdout.write(`Judgements: ${values.length} | liked: ${likes.length} (${percent(likes.length, values.length)}) | disliked: ${dislikes.length}\n`);
 process.stdout.write(`Full listens: ${values.reduce((sum, record) => sum + 1 + (record.replayCount ?? 0), 0)} | notes: ${values.filter((record) => record.note).length}\n`);
 
@@ -46,6 +49,7 @@ if (tagStats.size) {
 }
 
 const candidates = (items) => items.map((record) => {
+  if (record.candidate.assetId) return record.candidate.assetId;
   const profile = record.candidate.profileId ? `/${record.candidate.profileId}` : "";
   return `${record.candidate.seed}${profile}`;
 }).join(", ") || "none";
@@ -56,6 +60,7 @@ const notes = values.filter((record) => record.note);
 if (notes.length) {
   process.stdout.write("\nNotes\n");
   for (const record of notes) {
-    process.stdout.write(`- #${record.candidate.sequence} seed ${record.candidate.seed} [${record.verdict}]: ${record.note}\n`);
+    const identity = record.candidate.assetId ?? `seed ${record.candidate.seed}`;
+    process.stdout.write(`- #${record.candidate.sequence} ${identity} [${record.verdict}]: ${record.note}\n`);
   }
 }

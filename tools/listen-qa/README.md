@@ -18,10 +18,10 @@ NUMBA_CACHE_DIR=/tmp/lofi-numba-cache \
   tools/listen-qa/iterate.sh
 ```
 
-It rebuilds the production WASM, renders three complete 96-second phrase arcs,
+It rebuilds the actual WASM, renders three complete 96-second phrase arcs,
 renders each bass-bearing module, checks phrase evolution, and verifies bass
 level consistency and upper-band energy. A physical module always carries one
-rhythm and one tonal lane, so this intentionally measures the shipped
+rhythm and one tonal lane, so this intentionally measures the current
 `Pulse + Low` output rather than a nonexistent stem-solo mode. Set
 `LISTEN_QA_MODELS=1` to add the
 slower cached CLAP and Audiobox Aesthetics passes.

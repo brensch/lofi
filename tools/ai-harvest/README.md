@@ -1,10 +1,11 @@
 # AI Reference Harvester
 
 This offline tool measures candidate musical and production signatures from an
-AI-generated reference after six-stem Demucs separation. It does not make an AI
-render redistributable and it does not automatically promote detected notes into
-firmware. Reports are review inputs; committed content must be deliberately
-quantized, simplified, and provenance-checked.
+AI-generated reference after six-stem Demucs separation. It does not
+automatically promote detected notes into firmware. Reports are review inputs;
+committed content must be deliberately quantized, simplified, and traceable to
+its source. Any locally available audio may be used for study, while source
+files remain ignored unless their licences allow redistribution.
 
 The analysis environment needs `numpy`, `scipy`, `soundfile`, and `librosa`.
 Optional note reports are read from Basic Pitch `--save-note-events` CSV files.

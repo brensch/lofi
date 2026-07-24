@@ -1,37 +1,80 @@
 # Content Forge
 
-The content forge is an offline workstation pipeline that repeatedly:
+The content forge is an offline composition, transcription, and sample-curation
+pipeline. Generated songs are references, not runtime assets.
 
-1. chooses a constrained random lo-fi theme;
-2. generates it through the local ACE-Step API;
-3. separates six stems with Demucs;
-4. slices loops and one-shots without producing runtime MIDI;
-5. estimates root pitch only to tag repitchable audio;
-6. rejects silence, weak pitch detections, duplicates, and pack overflow;
-7. encodes accepted audio as 22.05 kHz G.711 mu-law;
-8. writes one binary pack, a JSON manifest, and a listening contact sheet.
+```text
+prompt -> reference mix -> separated stems -> notes -> reviewed sequences
+                                      \-> isolated one-shots -> sample pack
+```
 
-AI, Demucs, librosa, NumPy, and SoundFile are workstation dependencies. They are
-not firmware or web-runtime dependencies.
+The current unattended command is:
 
 ```sh
 ~/.cache/lofi-tools/audio-analysis/.venv/bin/python \
   tools/content-forge/forge.py --start-server --count 4
 ```
 
-Use `--forever` for an unattended generation loop. Each run is restartable and
-records its prompt, random seed, key, mode, tempo, progression, and status under
-`target/content-forge/runs/`. Rebuild a pack without generating more audio:
+For each run it records theme metadata, generates with ACE-Step, separates with
+Demucs, applies stem-level quality gates, and tunes Basic Pitch against an audio
+round trip. Each of 36 decoder settings is resynthesized from the compact note
+format and scored against the generated stem. The winner is written to
+`melody-sequences.json` and `melody.mid`.
+
+Run transcription directly with:
 
 ```sh
 ~/.cache/lofi-tools/audio-analysis/.venv/bin/python \
-  tools/content-forge/forge.py --rebuild-only
+  tools/content-forge/transcribe.py path/to/guitar.wav \
+  --bpm 80 --key G --mode Major --source-id example \
+  --output target/example-melodies.json
 ```
 
-The pack defaults to a 12 MiB ceiling. The manifest separates unrestricted
-drums/textures from harmonically tagged loops and root-tagged one-shots. Pitched
-loops may only be combined when key, mode, progression, and phrase phase agree.
-One-shots can be repitched within a conservative range by the embedded sampler.
+Tune a completed generation and produce its comparison audio with:
 
-Generated output is ignored by Git. A commercial release still requires a
-documented review of model/output rights and listening approval of every pack.
+```sh
+~/.cache/lofi-tools/audio-analysis/.venv/bin/python \
+  tools/content-forge/tune_transcription.py \
+  target/content-forge/runs/planned-theme-b
+```
+
+The round-trip artifacts are written below the run:
+
+- `transcription-tuning.json`: every tested setting and objective score;
+- `roundtrip/report.json`: pitch-class, time-local pitch, and onset similarity;
+- `roundtrip/stem-ab.wav`: generated stem, neutral note render, device render;
+- `roundtrip/mix-ab.wav`: generated song, neutral hybrid, device hybrid;
+- `roundtrip/notes-device.wav`: the compact notes through the bundled sample pack.
+
+The neutral renderer isolates transcription quality from sample quality. The
+device renderer uses `assets/content/catalog.pack`, exposing losses introduced
+by the actual embedded instrument material. The forge fails the run when the
+winning transcription misses the round-trip thresholds.
+
+Build an eight-bar reconstruction containing no copied source-track passage:
+
+```sh
+~/.cache/lofi-tools/audio-analysis/.venv/bin/python \
+  tools/content-forge/full_reconstruct.py \
+  target/content-forge/runs/planned-theme-b
+```
+
+This detects the key and bar-level chords, applies minimum-motion jazz voicings,
+collapses octave/harmonic melody duplicates, constrains bass notes to chord
+tones, classifies drum onsets, and renders every role from short packed
+one-shots. `original-vs-symbolic.wav` is an honest sequential A/B; the symbolic
+half contains no original mix or stem passage.
+
+`harvest.py` now packs only short drum and pitched instrument one-shots. It
+does not put bass, melody, harmony, texture, or drum loops into the runtime
+catalogue.
+
+The workstation dependencies are not firmware dependencies. Transcriptions and
+generated audio are never promoted into the phrase bank automatically: musical
+QA, similarity checks, and human listening remain required. Source and licence
+metadata are retained for reproducibility; source audio remains local unless it
+can be redistributed.
+
+The high-throughput design is documented in
+`docs/SYMBOLIC_MUSIC_PIPELINE.md`. The current forge remains serial pending
+that queue/caching refactor.

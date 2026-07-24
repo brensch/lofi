@@ -224,6 +224,23 @@ def validate(run: Path) -> dict[str, object]:
     return {"accepted": True, "reason": "passed", "measurements": measurements}
 
 
+def transcribe_melody(run: Path, theme: Theme, analysis_python: Path) -> None:
+    melody_stem = run / "stems" / "guitar.wav"
+    if not melody_stem.exists():
+        raise RuntimeError("missing guitar stem for melody transcription")
+    subprocess.run(
+        [
+            str(analysis_python),
+            str(Path(__file__).with_name("tune_transcription.py")),
+            str(run),
+            "--stem",
+            "guitar",
+        ],
+        check=True,
+        cwd=ROOT,
+    )
+
+
 def import_existing(runs: Path, source_wav: Path, stems: Path, metadata: dict[str, object]) -> None:
     run = runs / str(metadata["id"])
     run.mkdir(parents=True, exist_ok=True)
@@ -293,6 +310,7 @@ def main() -> None:
                     if not args.forever:
                         raise RuntimeError(f"quality gate rejected theme: {quality['reason']}")
                     continue
+                transcribe_melody(run, theme, args.analysis_python)
                 theme.status = "harvestable"
                 accepted = asdict(theme) | {"quality": quality}
                 (run / "source.json").write_text(json.dumps(accepted, indent=2) + "\n")

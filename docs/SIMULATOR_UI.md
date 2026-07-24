@@ -33,5 +33,5 @@ clock, DAC, and controls without replacing device behavior.
 The lab exposes module add/remove, monitor pan/level/mute/solo, per-module sync,
 oscillator drift, global network enable, latency, jitter, packet loss, packet
 counters, root, role plan, peer count, and sync quality. Modules default to
-centered mono, matching the physical product; pan remains available for
+centered mono, matching the possible physical device; pan remains available for
 deliberate room simulation.

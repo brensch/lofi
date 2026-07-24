@@ -1,10 +1,10 @@
 # Listening Study
 
-The browser route `/judge` runs a blinded binary preference study against the
-real WASM music engine. Each candidate creates a fresh three-module mesh and
-plays exactly eight bars at its source performance's native 72 or 80 BPM. Mesh
-traffic is pre-rolled before a shared transport anchor, so the first audible
-frame is the start of an arrangement phrase.
+The browser route `/judge` runs a blinded binary preference study against a
+fixed corpus of ten text-to-MIDI compositions. Each model score is rendered
+through velocity-layered sampled instruments with expressive timing, a
+tempo-locked drum pocket, and restrained lo-fi processing. Every candidate is
+exactly eight bars at the tempo in its brief.
 
 ## Trial Flow
 
@@ -15,25 +15,21 @@ frame is the start of an arrangement phrase.
 5. Replay is allowed and recorded; voting remains unavailable until a complete
    playback has finished.
 
-Each trial owns exactly one AudioWorklet processor and three WASM instances.
-After the output fade, the page sends an explicit dispose command; the processor
-drops its instance and packet references and returns `false` from `process()` so
-the browser removes it from the realtime thread. Replays, replacements, errors,
-and page teardown use the same shutdown path.
+The study owns one lazily created `AudioContext`. Each trial creates one buffer
+source and gain node, fades its boundaries, then stops and disconnects both.
+Only two decoded buffers may remain cached. Completion suspends the context;
+page teardown closes it and clears the cache.
 
-The **Copy debug** action captures the active release and candidate, browser and
-audio-context details, main-thread delay, lifecycle counts, packet statistics,
-every module's mesh state, callback cadence, frame gaps, output discontinuities,
-and clipping counters. It requests worklet state only when pressed and copies a
-formatted JSON report suitable for attaching to a playback issue.
+The **Copy debug** action captures the active release and candidate, audio
+context, player graph, progress state, and counts for sources, buffers, gains,
+context resumes, suspends, and teardown. It copies a formatted JSON report
+suitable for attaching to a playback issue.
 
-Candidates come from a shuffled, curated profile deck. Catalog analysis groups
-the two perceptually similar 80 BPM sources together, so consecutive trials must
-cross between that group and the distinct 72 BPM source as well as changing
-rhythmic family. Across the deck, the engine compares half-time, double and
-sparse hats, open-hat pockets, kick variants, fills, swing, tone profiles,
-groove signatures, sampled bass-walk spotlights, and arrangement phases. The UI
-hides seed and profile data before the vote to avoid expectation bias.
+Candidates come from `public/midi-study/manifest.json` and are heard once in a
+stable order. The ten prompts vary key, tempo, harmony, lead voice, and mood.
+The UI exposes only sequence, bar count, and tempo before the vote; prompt,
+candidate ID, seed, MIDI hash, and generator stay in the record without biasing
+the listener.
 
 ## Records
 
@@ -49,11 +45,10 @@ Record IDs are idempotent. Retrying after a lost response cannot duplicate a
 vote. Pending local records retry when the page next opens, and the Export
 button provides a JSON backup.
 
-Each record includes the build revision, seed, profile ID, source slot, starting
-phrase, tempo, sample rate, sequence, module count, duration, verdict, tags,
-note, replay count, decision time, and actual listening duration. Build revision,
-seed, starting phrase, and tempo reproduce a candidate from the matching
-catalogue and engine source.
+Each record includes the corpus and asset IDs, generator and MIDI hash, build
+revision, seed, tempo, sample rate, sequence, duration, verdict, tags, note,
+replay count, decision time, and actual listening duration. The corpus manifest
+and MIDI hash identify the exact symbolic source and sampled render.
 
 ## Analysis
 
@@ -61,6 +56,7 @@ Summarize the local dataset from the repository root:
 
 ```sh
 node tools/judgement-report.mjs
+node tools/judgement-report.mjs target/listening-study/judgements.jsonl midi-llm-lofi-v1
 ```
 
 The report deduplicates by record ID and shows like rate, tag signal, liked and

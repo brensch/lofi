@@ -1,6 +1,15 @@
 # Lofi
 
-Foundation for an ESP32-S3 lo-fi box that keeps multiple devices in time over ESP-NOW and can be prototyped in a browser first.
+A noncommercial educational project exploring small ESP32-S3 lo-fi boxes that
+keep time over ESP-NOW and can be prototyped in a browser first.
+
+## Scope
+
+This is a hobby research project, not a product or business plan. It has no
+sales, pricing, manufacturing, or launch roadmap. Experiments may use locally
+available generated, transcribed, or third-party material for study. Source
+artifacts stay under ignored working directories such as `target/`; they are
+redistributed only when their licenses permit it.
 
 ## Current Shape
 
@@ -10,7 +19,7 @@ Foundation for an ESP32-S3 lo-fi box that keeps multiple devices in time over ES
 - `crates/lofi-web`: allocation-free `no_std` WebAssembly ABI around one real `lofi-app::Device`. Every virtual module is a separate WASM instance with independent memory, clock, peer table, and synth state.
 - `apps/mesh-lab`: the sole interactive app, built with Vite, React, and TypeScript. Its `AudioWorklet` hosts the WASM devices and a bounded ESP-NOW substrate that transports their real encoded beacon/probe frames with simulated disconnects, loss, latency, jitter, offsets, and drift.
 - `proto/lofi/v1/lofi.proto`: protobuf source of truth for mesh, transport, scheduled event, and groove-state messages.
-- `docs/`: product, mesh sync, hardware portability, music engine, and simulator UI notes.
+- `docs/`: project scope, mesh sync, hardware portability, music engine, and simulator UI notes.
 
 ### Browser mesh lab
 
@@ -47,17 +56,16 @@ node tools/listen-qa/render.mjs --seed 2 --nodes 5 --duration 96 \
   --output target/listen-qa/seed-2.wav
 ```
 
-This executes the production AudioWorklet and one WASM instance per module,
+This executes the actual AudioWorklet and one WASM instance per module,
 including the simulated mesh substrate and browser listener mix. See
 [Listen QA](docs/LISTEN_QA.md) for the automated and human acceptance gates.
 
-The current groove is sample-only. A fixed 5.95 MiB pack supplies 192 harvested
-elements. The audible path selects one source-coherent scene per session and
-deals source-matched, transient-bounded drum one-shots plus grid-conformed bass,
-harmony, melody, and texture loops across modules. A bounded deterministic
-arrangement changes rhythm density and stem prominence every eight bars.
-No oscillator, unrelated sample shuffle, allocator, or mutable playback cursor
-runs in the audio path.
+The current groove is sample-sequenced. A fixed 3.30 MiB pack supplies 202 short
+drum and pitched instrument one-shots. Bass, chord, and melody notes derive from
+one shared progression and compact rhythm/scale-degree signatures; generated
+songs and stem loops are not embedded. A bounded deterministic arrangement changes
+patterns, movement, motif activity, and tone every eight bars. No oscillator,
+allocator, filesystem, or mutable playback cursor runs in the audio path.
 
 ## Hardware Direction
 
@@ -74,11 +82,11 @@ Next hardware milestones:
 
 ## Design Docs
 
-- [Product Notes](docs/PRODUCT.md)
+- [Project Scope](docs/PROJECT_SCOPE.md)
 - [Mesh Sync](docs/MESH_SYNC.md)
 - [Hardware Portability](docs/HARDWARE_PORTABILITY.md)
 - [Music Engine](docs/MUSIC_ENGINE.md)
 - [Listen QA](docs/LISTEN_QA.md)
 - [AI Content Pipeline](docs/AI_CONTENT_PIPELINE.md)
+- [Symbolic Music Pipeline](docs/SYMBOLIC_MUSIC_PIPELINE.md)
 - [Simulator UI](docs/SIMULATOR_UI.md)
-- [Commercialization Roadmap](docs/COMMERCIALIZATION_ROADMAP.md)

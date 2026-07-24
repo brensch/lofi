@@ -48,7 +48,7 @@ root_time = local_time + offset + local_time * rate
 
 `offset` corrects immediate phase error. `rate` corrects oscillator drift. The firmware should feed this model with a monotonic microsecond hardware timer, not wall-clock time.
 
-The production sync protocol is **implemented** in `lofi-core::mesh` and drives both the simulator and (eventually) the firmware via one `SyncEngine` per box: a leaderless-emergent root (lowest live id), NTP-style pairwise probes to upstream peers, a weighted peer table with outlier rejection, a monotonic disciplined clock, and clean split/merge. See [Mesh Sync](docs/MESH_SYNC.md). It is validated by `crates/lofi-core/tests/mesh_convergence.rs` (convergence under drift+loss, monotonic mesh time, root failover, cluster merge).
+The sync protocol is **implemented** in `lofi-core::mesh` and drives both the simulator and (eventually) the firmware via one `SyncEngine` per box: a leaderless-emergent root (lowest live id), NTP-style pairwise probes to upstream peers, a weighted peer table with outlier rejection, a monotonic disciplined clock, and clean split/merge. See [Mesh Sync](docs/MESH_SYNC.md). It is validated by `crates/lofi-core/tests/mesh_convergence.rs` (convergence under drift+loss, monotonic mesh time, root failover, cluster merge).
 
 ## Local Prototyping
 
@@ -83,7 +83,7 @@ Audio should be I2S DMA into an external DAC. The render path should:
 
 For prototyping, `lofi-core::synth` renders into a caller-provided sample slice. Firmware can use the same shape for I2S DMA buffers.
 
-`lofi-core::groove` retains a no-sample reference path. The production music
+`lofi-core::groove` retains a no-sample reference path. The current music
 engine uses a hybrid approach: compact mu-law drum one-shots are decoded from
 flash while pitched parts remain procedural. Both paths are allocation-free.
 

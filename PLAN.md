@@ -1,8 +1,8 @@
-# Lofi Mesh Groovebox Plan
+# Lofi Mesh Groovebox Research Plan
 
-## Product Target
+## Project Goal
 
-Build a family of small lo-fi grooveboxes that generate music locally and coordinate over ESP-NOW. The first hardware target is ESP32-S3 N16R8 with:
+Explore a family of small lo-fi grooveboxes that generate music locally and coordinate over ESP-NOW. The first experimental hardware target is ESP32-S3 N16R8 with:
 
 - start/stop button
 - small cheap LCD
@@ -21,7 +21,7 @@ The system should feel immediate locally, while other boxes respond on a shared 
 - `lofi-web` and `apps/mesh-lab` form the realtime browser lab. Every module is an independent WASM device connected through a mocked ESP-NOW packet substrate.
 - `proto/lofi/v1/lofi.proto` defines the semantic communication schema.
 - `buf.yaml` validates the protobuf schema.
-- `docs/` captures product, mesh sync, hardware portability, music engine, and simulator UI direction.
+- `docs/` captures project scope, mesh sync, hardware portability, music engine, and simulator UI direction.
 
 Current demo:
 
@@ -94,7 +94,7 @@ delay  = ((t4 - t1) - (t3 - t2)) / 2
 Firmware integration remains:
 
 - timestamp ESP-NOW RX/TX close to the radio operation
-- encode/decode production frames
+- encode/decode fixed-size frames
 - deliver messages to `SyncEngine`
 - tune gains and rejection thresholds from physical measurements
 
@@ -202,7 +202,7 @@ Firmware milestones:
 2. I2S DMA audio with a hardcoded procedural groove.
 3. Start/stop transport button.
 4. LCD status view: play state, BPM, role, section, peer count, sync quality.
-5. ESP-NOW send/receive with the production fixed-frame encoding.
+5. ESP-NOW send/receive with the fixed-frame encoding.
 6. Connect radio timestamps and frames to the existing mesh sync state machine.
 7. Scheduled transport/groove events.
 8. Call/response.
@@ -231,13 +231,12 @@ The CLI retains deterministic WAV export and staged cluster merge. UI work still
 1. Add the ESP32-S3 firmware and board crates.
 2. Prove I2S DMA audio, SSD1306 display, button input, and ESP-NOW on target hardware.
 3. Add transport/groove state snapshots for late joiners.
-4. Add explicit group pairing so nearby customer swarms do not merge accidentally.
-5. Define the compact production wire encoding and compatibility tests.
+4. Add explicit group pairing so nearby independent experiments do not merge accidentally.
+5. Define the compact wire encoding and compatibility tests.
 6. Split the oversized music preset, arrangement, and beat modules before expanding them.
-7. Add a production test mode for speaker, display, button, radio, and device identity.
+7. Add a hardware diagnostic mode for speaker, display, button, radio, and device identity.
 8. Measure end-to-end sync and audio latency on physical boards.
 9. Add reproducible firmware artifacts and ESP32-S3 cross-builds to CI.
-10. Complete the launch gates in [the commercialization roadmap](docs/COMMERCIALIZATION_ROADMAP.md).
 
 ## Quality Bar
 

@@ -54,7 +54,7 @@ Current audit exceptions:
 ## Documentation
 
 - Keep architecture docs current when changing sync, transport, protocol, hardware boundaries, or simulator behavior.
-- Capture tradeoffs explicitly, especially where simulation differs from production firmware.
+- Capture tradeoffs explicitly, especially where simulation differs from physical firmware.
 - Document known simplifications instead of letting prototypes look more finished than they are.
 
 ## Review Checklist

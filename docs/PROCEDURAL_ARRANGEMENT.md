@@ -1,56 +1,67 @@
-# Arrangement Status
+# Procedural Arrangement
 
-The original procedural one-shot compositor is retired. It selected independently
-harvested pitched fragments for bass, chords, and melody. Although its events
-were synchronized, the fragments did not share a performance or reliable tonal
-context, so the result sounded disconnected and failed listen QA.
+## Goal
 
-## Active Arrangement
+The boxes form a distributed generative arranger. They render realistic
+one-shot samples from shared compact musical instructions instead of playing
+copies of stored songs or stem loops.
 
-The shared seed now selects one `LoopScene`. All audible samples in that scene
-carry the same `source_hash`; tonal stems retain their original four-bar phase.
-Kick, snare, and hats are scheduled on a fixed shared grid from aligned
-one-shots. The forge first conforms all stems from a source to one measured beat
-map and prevents each drum hit from carrying the following source transient.
-The mesh roster creates a bounded local role plan for every module, and every
-module derives hit and loop positions from the same transport tick. One module
-plays the complete scene, two split all five roles, and groups of three through
-ten give every module one rhythm and one tonal role while preserving global
-five-role coverage.
+The invariant is:
 
-This deliberately trades infinite note-level mutation for musical coherence.
-The session evolves automatically every eight bars. Shared arrangement
-parameters vary kick and hat patterns, ghost notes, fills, bass and harmony
-weight, texture balance, and motif activity. A restrained four-phrase energy
-arc prevents each change from feeling random. Continuous stem-level changes
-crossfade over the first beat; discrete rhythm changes start on the exact phrase
-boundary. The newest feature card owns a single role spotlight for the phrase.
-Only that lane may add a foreground flourish; the rest of the arrangement stays
-supportive. A bass spotlight uses root-tagged sampled notes for a final-bar
-pickup while retaining the source-coherent bass loop underneath.
+```text
+audible part = f(seed, mesh roster, phrase, role, progression, mesh time)
+```
 
-Variation currently comes from:
+Every device computes the same music locally. No notes or audio stream over the
+radio.
 
-- three melody-backed reviewed-development source scenes in two perceptual families;
-- deterministic eight-bar arrangement changes;
-- different module counts and physical placement;
-- deterministic tone profiles and vinyl character.
+## Timescales
 
-## Reintroducing Procedural Variation
+The shared seed selects the long-lived progression, groove signature, motif
+family, and sample variants. An arrangement phrase lasts eight bars. At each
+boundary, the sorted mesh roster and phrase number choose one new feature and
+one spotlight role deterministically.
 
-Further variation must operate inside a source-compatible family. Acceptable
-extensions include choosing alternate aligned takes, changing four-bar
-sections, and selecting one-shots tagged with the active scene's source, key,
-and progression. Random cross-source pitched selection is not acceptable.
+The active parameter window evolves:
 
-Any extension must:
+- kick pattern and drum fills;
+- hat density, swing, and open hats;
+- bass rhythm, octave, and walking movement;
+- chord density and voicing color;
+- melody activity and motif variation;
+- dust, texture character, and progression reseeding.
 
-1. remain deterministic from shared state and mesh time;
-2. remain allocation-free in `lofi-core`;
-3. preserve bounded CPU work per sample;
-4. render through `tools/listen-qa/render.mjs`;
-5. pass technical, CLAP, and Audiobox checks for every selectable scene;
-6. receive human listening approval before release.
+Discrete changes land at the shared phrase boundary. All event times remain
+functions of the shared transport.
 
-See [Music Engine](MUSIC_ENGINE.md), [AI Content Pipeline](AI_CONTENT_PIPELINE.md),
-and [Listen QA](LISTEN_QA.md).
+## Roles
+
+- `PULSE`: sampled kick
+- `POCKET`: sampled snare, hats, and ghost hits
+- `LOW`: root-tagged bass samples sequenced against the progression
+- `COLOR`: root-tagged keys samples voicing the progression
+- `MOTIF`: root-tagged lead samples playing scale-degree phrases
+
+One box plays all roles. Two split them. Larger rosters spread the five jobs
+while keeping every layer covered. Each physical box remains useful as a local
+mono speaker and does not render an entire duplicate mix.
+
+## Compatibility
+
+All pitched roles share one generated progression. Bass derives from its chord
+roots and chord tones, keys use non-crossing voicings, and melody degrees resolve
+through the progression's key and mode. A feature cannot insert an unrelated
+sample performance or free-running musical clock.
+
+Future call/answer fragments must carry explicit harmonic, rhythmic, range, and
+cadence compatibility metadata. They may combine only through offline-built
+successor indexes and must be re-rendered for QA.
+
+## Display
+
+The device display exposes operational state: role, codename, next codename,
+beat-based phrase countdown, sync quality, and peer count. Internal seeds and
+literal feature names remain implementation details.
+
+See [Music Engine](MUSIC_ENGINE.md) and
+[Symbolic Music and Sample Pipeline](SYMBOLIC_MUSIC_PIPELINE.md).

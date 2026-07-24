@@ -1,49 +1,26 @@
 # Listen QA
 
-## Verdict
+## Current Verdict
 
-**Automated lo-fi verdict: PASS. Human approval: pending.**
+**Symbolic sample-sequenced candidate: automated and human approval pending.**
 
-The prior one-shot compositor is explicitly rejected. User listening reported
-that it sounded bad even though a genre classifier called it lo-fi. Human
-rejection overrides every automated score.
+The previous measurements in this document applied to the retired
+source-coherent stem-loop renderer. They do not transfer to the new runtime.
+Removing rendered compositions is an architectural correction, but it also
+changes every tonal voice and therefore requires a fresh listening baseline.
 
-The current candidate uses source-coherent, grid-conformed stem scenes,
-transient-bounded drum hits, and deterministic eight-bar phrase evolution. On
-2026-07-16, seeds `0`, `1`, and `2` were each rendered for 96 seconds with five
-modules through the real `mesh-worklet.js` and `lofi_web.wasm` path. This covers
-the complete four-phrase macro arc.
+The current candidate renders drums, bass, chord voicings, and melodies from
+short one-shots. All pitched events derive from one progression. The first
+required QA pass must establish:
 
-| Seed | RMS | Peak | Tempo | Beat jitter | Phrase range | Stereo balance | Result |
-| ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| 0 | -28.16 dBFS | -9.08 dBFS | 80.36 BPM | 10.67 ms | 1.33 dB | 1.11 dB | PASS |
-| 1 | -28.87 dBFS | -10.69 dBFS | 80.36 BPM | 10.67 ms | 1.69 dB | 0.59 dB | PASS |
-| 2 | -29.26 dBFS | -9.33 dBFS | 80.36 BPM | 10.67 ms | 2.56 dB | 0.56 dB | PASS |
-
-All three pass level, headroom, crest factor, clipping, active-stereo, scale,
-rhythm, and musical-evolution checks. No render contains a clipped sample. The
-10.67 ms figure is one 512-sample analysis hop, not measured transport drift.
-
-Isolated bass renders also pass a dedicated gate. Their RMS levels span only
-0.74 dB across the three selectable seeds, peaks remain below -15.7 dBFS, and
-the ratio of energy above 800 Hz remains below 0.002%. The runtime adds a cheap
-420 Hz low-pass to the bass role; the forge normalizes source bass loops to a
-shared RMS target before packing them.
-
-An isolated five-module render placed all 30 strong kick attacks within one
-64-sample analysis hop of their scheduled boundaries over 45 seconds. Before
-the fix, a harvested 700 ms "kick" contained strong later attacks from the
-source drum performance. Drum harvesting now ends a hit before the next source
-onset. The matching Pocket render contained exactly the expected 120 attacks,
-with a worst-case 7.83 ms onset-detector offset and no off-grid events.
-Artificial vinyl impulses have also been removed from the audio path. CLAP
-positive lo-fi probability is 97.10-99.09% across the current seeds. Audiobox
-content-enjoyment scores are 7.11-7.66 and production-quality scores are
-7.34-7.92. Seed 0 uses the original aligned stems from the CC0 Orion
-construction kit; its stem sum correlates 0.9998 with the published full mix,
-avoiding source-separation residue. An earlier cadence failed the final phrase
-window and was revised; an underperforming harmony-only scene was removed from
-automatic selection.
+- bounded levels, headroom, clipping, and stereo balance;
+- exact mesh-aligned onsets and phrase changes;
+- stable bass level with acceptable high-frequency content;
+- natural multisample pitch shifts and release tails;
+- absence of stem bleed inside isolated one-shots;
+- distinct melodic contours across selectable signatures;
+- musical evolution across the complete four-phrase arc;
+- human preference against the retired stem-loop baseline.
 
 ## Reproduction
 
@@ -54,21 +31,24 @@ tools/listen-qa/iterate.sh
 LISTEN_QA_MODELS=1 tools/listen-qa/iterate.sh
 ```
 
-The loop rebuilds WASM, renders every selectable seed for the full 96-second
-arc, renders each bass role in isolation, and runs the technical and bass
-gates. The renderer executes the production AudioWorklet under a small Node
-shim. It does not approximate the mesh, WASM, panning, gain ramps, or listener
-mix.
+The loop rebuilds WASM, renders selectable seeds through the actual
+AudioWorklet path, renders isolated roles, and runs technical gates. It does not
+approximate the mesh, WASM, panning, gain ramps, or listener mix.
+
+The judgement page at `/judge` remains the human gate. Candidate metadata must
+identify the sequence/motif and sample family so feedback can distinguish a
+composition problem from a timbre problem.
 
 ## Decision Rules
 
 A candidate fails when any hard audio check fails, CLAP positive lo-fi
-probability is below 55%, or Meta Audiobox Aesthetics predicts content enjoyment
-or production quality below 7/10. The technical gate also rejects a 96-second
-render when its 24-second phrase windows show no meaningful change in loudness
-or onset density. Automated PASS is still provisional until a human listens to
-the rendered WAV and approves it.
+probability is below 55%, or Audiobox Aesthetics predicts content enjoyment or
+production quality below 7/10. Technical QA also rejects a full-arc render with
+no meaningful phrase-level change.
 
-CLAP is the LAION `clap-htsat-unfused` model. Listening-quality axes come from
-Meta's Audiobox Aesthetics model. Both are workstation-only and never ship in
-the app or firmware.
+Automated genre and quality scores are supporting signals only. Human rejection
+overrides them, and prior model scores cannot approve a changed renderer.
+
+CLAP and Audiobox are workstation-only dependencies and are not linked into the app
+or firmware. See [Symbolic Music and Sample Pipeline](SYMBOLIC_MUSIC_PIPELINE.md)
+for transcription and content acceptance gates.

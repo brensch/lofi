@@ -2,120 +2,92 @@
 
 ## Current Contract
 
-The runtime plays coherent sampled scenes on a shared mesh timeline:
+The runtime renders compact musical sequences through flash-resident one-shot
+samples on a shared mesh timeline:
 
 ```text
-audible output = f(scene seed, assigned role plan, mesh time)
+audible output = f(seed, progression, sequence, assigned roles, mesh time)
 ```
 
-A scene contains stems harvested from one source performance. The catalogue
-resolver will not combine a drum loop from one source with bass or harmony from
-another. This is the central musical invariant.
+No generated song or tonal stem loop is present in the bundled catalogue. MIDI
+is an offline transcription interchange; the no_std runtime reads fixed musical
+data and never parses a MIDI file.
 
-## Scene Selection
+## Composition
 
-`PackedCatalog::loop_scene` selects a reviewed melody-backed anchor from the
-shared session seed, then resolves matching source hashes for:
+A shared seed selects a deterministic jazz-flavoured four-bar progression with
+voice-led chords. All tonal roles derive their pitches from that progression:
 
-- four one-bar drum loops with phrase phases `0..3`;
-- transient-aligned kick, snare, and hat one-shots;
-- one four-bar bass loop;
-- an optional four-bar melody loop;
-- an optional four-bar harmony loop;
-- one four-bar texture loop.
+- `Low` schedules root-tagged bass samples on a compact bass pattern;
+- `Color` voices the active chord through root-tagged keys samples;
+- `Motif` maps reviewed scale-degree events onto the progression and renders
+  them through root-tagged lead samples.
 
-Harmony-only material remains in the catalogue as a fallback for future packs,
-but it is not automatically selected while melody-backed scenes are available.
-The lookup runs only when a device starts or changes catalogue. The selected
-`LoopScene` is copied into the device. There is no catalogue scan inside the
-per-sample render loop.
+Each target pitch uses the catalogue's constant-time nearest-note table. Playback
+rate performs only the remaining pitch correction, and deterministic tape warble
+is applied as a small ratio adjustment. The runtime uses recorded instrument
+attacks and bodies, never oscillator voices.
+
+The current in-code motif bank contains six reviewed four-bar signatures. It is
+the bootstrap representation for the packed phrase bank described in
+[Symbolic Music and Sample Pipeline](SYMBOLIC_MUSIC_PIPELINE.md).
 
 ## Organic Evolution
 
-The experience has no user-facing tape or music-set selector. `Arrangement`
-derives a new bounded parameter set at every shared eight-bar boundary. Those
-parameters change drum density and fills, stem prominence, texture balance, and
-motif activity inside a four-phrase energy arc. The result evolves continually
-without replacing the source-coherent scene or shuffling unrelated samples.
+`Arrangement` derives bounded parameters at every shared eight-bar boundary.
+Those parameters change drum density, fills, bass movement, chord rhythm,
+melody selection and activity, dust, and progression reseeding. Every device
+computes the same arrangement from seed, phrase, and mesh roster.
 
-Each phrase also has exactly one spotlight role, derived from its newest feature
-card. The spotlight is the only lane allowed a foreground flourish. `Low`
-spotlights sequence a bounded final-bar pickup from the catalogue's root-tagged
-bass one-shots; pitch is conformed to the active scene key, and the tail fades
-before the shared phrase boundary. Other lanes remain in their supporting loop
-and pattern roles, avoiding simultaneous competing fills.
-
-All modules resolve the same phrase from mesh time, so structural changes land
-on the same sample-aligned boundary. Continuous stem levels use a smoothstep
-crossfade over the first beat of the new phrase. Discrete drum-pattern changes
-land directly on the boundary. The browser exposes the same transport boundary
-as a countdown rather than exposing the internal seed.
+The newest feature owns one spotlight role. Other roles remain supportive so
+substantial evolution does not make every lane busy simultaneously. The browser
+exposes the same phrase boundary as its beat countdown.
 
 ## Distributed Roles
 
 The fixed role order is `Pulse`, `Pocket`, `Low`, `Color`, and `Motif`:
 
-- `Pulse`: kick on beats one and three;
-- `Pocket`: backbeats plus swung eighth-note hats;
-- `Low`: bass stem;
-- `Color`: harmony plus a restrained texture stem;
-- `Motif`: melody, or a quiet harmony fallback.
+- `Pulse`: sampled kick pattern;
+- `Pocket`: sampled snare, hats, and ghost hits;
+- `Low`: sampled bass sequence;
+- `Color`: sampled chord voicings;
+- `Motif`: sampled melodic note sequence.
 
-A lone module plays every role. Two modules split all five roles 3/2. From three
-modules upward, each module receives exactly one rhythm role (`Pulse` or
-`Pocket`) and one tonal role (`Low`, `Color`, or `Motif`). Every five-role layer
-remains covered, no module renders the complete mix, and no module becomes
-silent when the roster grows to ten.
-
-Each role plan has a fixed makeup trim before the bounded saturator. Sparse
-pairings receive more drive than kick/bass pairings so every physical module is
-useful as a local mono speaker. This adds no state or allocation. Browser
-panning is listener-side monitoring only and does not exist in firmware.
+One module covers all roles. Two modules split all roles. Larger rosters spread
+rhythm and tonal jobs while retaining complete global coverage. A box renders
+only its assigned mono contribution; browser panning is monitor-only behavior.
 
 ## Timing
 
-Every hit and loop position is derived statelessly from `Transport` and mesh
-time. One bar is 384 ticks at 96 ticks per beat. Longer stems restart on the
-same four-bar boundary. Playback rate follows transport BPM relative to the
-source BPM, so a tempo change cannot create an independent cursor on one box.
+Every onset and sample age is derived statelessly from `Transport` and mesh
+time. One bar is 384 ticks at 96 ticks per beat. Musical sequences use a
+sixteenth-note grid plus bounded deterministic microtiming. A timing correction
+cannot leave a hidden sample cursor out of sync because playback has no cursor.
 
-Kick and snare use a fixed one-bar grid. Hats alone receive a bounded 12% offbeat
-delay; no random timing or generated drum-loop performance enters the audible
-path. Before slicing, the offline forge measures the drum performance's beat
-period and phase, then applies the same small resample and downbeat shift to
-every stem from that source. Drum one-shots end before the next detected source
-transient, with shipped durations bounded to 200 ms for hats, 400 ms for snares,
-and 450 ms for kicks. The packer also fades loop edges, and catalogue tests
-require every shipped seam to be near zero.
+The renderer performs bounded lookback for releases that began on earlier
+steps. This preserves sample tails and their original pitch across chord
+boundaries while keeping work and polyphony fixed.
 
 ## Audio Path
 
 For each DMA/Web Audio block, `Device::render_audio`:
 
-1. disciplines local hardware time to mesh time once;
-2. resolves the roster and this device's roles;
-3. reads the already selected `LoopScene`;
-4. renders only those roles from flash-resident G.711 mu-law samples;
-5. applies the bass-role low-pass, bounded saturation, vinyl air, and the kit
-   low-pass;
+1. maps the local hardware clock to mesh time once;
+2. resolves the shared arrangement and local role plan;
+3. derives the active progression and patterns;
+4. renders scheduled one-shots from flash-resident G.711 mu-law samples;
+5. applies bass filtering, bounded saturation, vinyl air, and master low-pass;
 6. converts to signed 16-bit PCM with fixed headroom.
 
-The core is `no_std`, allocation-free, lock-free, and contains no filesystem,
-network audio, decoder state, oscillator, or workstation ML dependency.
+The core is no_std, allocation-free, lock-free, and contains no filesystem,
+network audio, decoder state, generated music loops, or workstation dependency.
 
 ## Content Policy
 
-The catalogue includes aligned one-shots and root metadata. Bass spotlights use
-one sampled voice at a time and repitch it to the active scene's major or minor
-pentatonic scale. The previous runtime that simultaneously assembled chords,
-bass, and melody from unrelated fragments remains rejected. Further one-shot
-arrangements must preserve source/key compatibility and pass the exact
-browser-path render gate in [Listen QA](LISTEN_QA.md).
+Short samples are reusable instrument material. Complete riffs, melody loops,
+harmony loops, bass loops, and generated stems are prohibited from the runtime
+pack. New melodies enter through offline transcription or authored symbolic
+data, then pass harmonic, similarity, browser-render, and human-listening gates.
 
-## Current Limitations
-
-- Three melody-backed source scenes currently meet the automatic-selection gate,
-  although two are perceptually similar.
-- Four-bar source loops repeat inside an evolving eight-bar arrangement phrase.
-- Commercial release still requires human listening and rights approval for
-  every shipped source, regardless of automated scores.
+See [Symbolic Music and Sample Pipeline](SYMBOLIC_MUSIC_PIPELINE.md) for the
+format, transcription workflow, storage model, and throughput roadmap.

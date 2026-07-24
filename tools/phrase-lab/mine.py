@@ -30,6 +30,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
+import soundfile as sf
 
 ROOT = Path(__file__).resolve().parents[2]
 FORGE_DIR = ROOT / "tools" / "content-forge"
@@ -47,9 +48,14 @@ from harvest import (  # noqa: E402
 )
 from transcribe import predict_notes  # noqa: E402
 
+import render as render_mod  # noqa: E402  (tools/phrase-lab/render.py)
+
 # ---------------------------------------------------------------------------
 # Musical vocabulary (matches the runtime `music::score` engine).
 # ---------------------------------------------------------------------------
+
+# Keep the newest N passages in the A/B listening gallery (page + disk bound).
+MAX_GALLERY = 150
 
 TICKS_PER_BEAT = 96
 TICKS_PER_BAR = TICKS_PER_BEAT * 4  # 384
@@ -538,12 +544,17 @@ def load_seen(path: Path) -> set[tuple]:
 
 
 def mine_run(run: Path, chart: Chart, out_path: Path, seen: set[tuple],
-             counts: dict[str, int], rejections: dict[str, int]) -> int:
+             counts: dict[str, int], rejections: dict[str, int],
+             gallery_dir: Path | None = None, gen_index: int = 0) -> int:
     stems = run / "stems"
     drum_path = stems / "drums.wav"
     if not drum_path.exists():
         rejections["missing_drums"] = rejections.get("missing_drums", 0) + 1
         return 0
+
+    lanes = ("bass", "keys", "melody", "kick", "snare", "hat")
+    before = {k: counts.get(k, 0) for k in lanes}
+    gallery_hits: list[tuple[float, str, float]] = []
 
     bpm = chart.tempo_bpm
     bar_seconds = 4 * 60.0 / bpm
@@ -655,6 +666,7 @@ def mine_run(run: Path, chart: Chart, out_path: Path, seen: set[tuple],
     drums = prep("drums")
     if drums is not None and dbfs_rms(drums) >= -46.0:
         hits = drum_hits(drums)
+        gallery_hits = hits
         max_end = max((h[0] for h in hits), default=0.0)
         drum_bars = int(max_end // bar_seconds)
         amp_ref = max((h[2] for h in hits), default=1e-6)
@@ -698,7 +710,98 @@ def mine_run(run: Path, chart: Chart, out_path: Path, seen: set[tuple],
                     counts[voice] = counts.get(voice, 0) + 1
                     written += 1
 
+    if gallery_dir is not None and written > 0:
+        local_counts = {k: counts.get(k, 0) - before[k] for k in lanes}
+        try:
+            _write_gallery_entry(gallery_dir, gen_index, chart, run, lane_notes,
+                                 gallery_hits, local_counts)
+        except Exception as error:  # never let the gallery break the mining loop
+            print(f"  gallery render error: {error}", file=sys.stderr)
+
     return written
+
+
+def _write_gallery_entry(gallery_dir: Path, gen_index: int, chart: Chart, run: Path,
+                         lane_notes: dict[str, list[LaneNote]],
+                         hits: list[tuple[float, str, float]],
+                         local_counts: dict[str, int]) -> None:
+    """Save original + rendered-symbolic audio and update the gallery manifest."""
+    manifest_path = gallery_dir / "manifest.json"
+    manifest = {"generations": []}
+    if manifest_path.exists():
+        try:
+            manifest = json.loads(manifest_path.read_text())
+        except json.JSONDecodeError:
+            manifest = {"generations": []}
+    # Monotonic display index that survives process/watchdog restarts.
+    seq = int(manifest.get("total_generations", 0))
+    entry_id = run.name  # unique: timestamp + seed
+    entry = gallery_dir / entry_id
+    entry.mkdir(parents=True, exist_ok=True)
+
+    mix = run / "mix.wav"
+    duration_s = 0.0
+    if mix.exists():
+        info = sf.info(str(mix))
+        duration_s = info.frames / info.samplerate
+        # transcode nothing; copy the original as-is so it plays untouched
+        (entry / "original.wav").write_bytes(mix.read_bytes())
+
+    tonal = {
+        lane: [render_mod.ToneNote(n.start_s, n.end_s, n.midi, n.amplitude) for n in notes]
+        for lane, notes in lane_notes.items()
+    }
+    if duration_s <= 0.0:
+        ends = [n.end_s for notes in lane_notes.values() for n in notes]
+        ends += [h[0] for h in hits]
+        duration_s = (max(ends) + 1.0) if ends else 4.0
+    symbolic = render_mod.render_performance(tonal, hits, duration_s)
+    render_mod.write_wav(entry / "symbolic.wav", symbolic)
+
+    names = []
+    for rel, quality in chart.slots:
+        root = NOTE_NAMES[(chart.tonic_pc + rel) % 12]
+        names.append(f"{root}{QUALITY_SUFFIX[quality]}")
+    meta = {
+        "id": entry_id,
+        "key": NOTE_NAMES[chart.tonic_pc],
+        "key_mode": chart.key_mode,
+        "tempo_bpm": chart.tempo_bpm,
+        "mood": chart.mood,
+        "chart": " - ".join(names),
+        "seed": chart.seed,
+        "index": seq,
+        "duration_s": round(duration_s, 1),
+        "phrases": local_counts,
+        "phrase_total": sum(local_counts.values()),
+        "original": f"{entry_id}/original.wav",
+        "symbolic": f"{entry_id}/symbolic.wav",
+    }
+    (entry / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
+
+    manifest["generations"] = [g for g in manifest.get("generations", []) if g.get("id") != entry_id]
+    manifest["generations"].append(meta)
+    manifest["generations"].sort(key=lambda g: g["index"], reverse=True)
+
+    # Keep the newest MAX_GALLERY passages so the page and disk stay bounded;
+    # drop the audio of older ones.
+    keep = manifest["generations"][:MAX_GALLERY]
+    for dropped in manifest["generations"][MAX_GALLERY:]:
+        old = gallery_dir / dropped["id"]
+        if old.is_dir():
+            for f in old.iterdir():
+                try:
+                    f.unlink()
+                except OSError:
+                    pass
+            try:
+                old.rmdir()
+            except OSError:
+                pass
+    manifest["generations"] = keep
+    manifest["updated_count"] = len(keep)
+    manifest["total_generations"] = seq + 1
+    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
 
 
 # ---------------------------------------------------------------------------
@@ -710,6 +813,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=ROOT / "assets/phrases/mined.jsonl")
     parser.add_argument("--work", type=Path, default=ROOT / "target/phrase-lab/runs")
+    parser.add_argument("--gallery", type=Path, default=ROOT / "target/phrase-lab/gallery",
+                        help="dir for A/B listening entries (original.wav + symbolic.wav + manifest)")
     parser.add_argument("--count", type=int, default=1, help="generations to run (ignored with --forever)")
     parser.add_argument("--forever", action="store_true")
     parser.add_argument("--bars", type=int, default=12)
@@ -723,6 +828,7 @@ def main() -> None:
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.work.mkdir(parents=True, exist_ok=True)
+    args.gallery.mkdir(parents=True, exist_ok=True)
     seen = load_seen(args.output)
     counts: dict[str, int] = {}
     rejections: dict[str, int] = {}
@@ -730,7 +836,8 @@ def main() -> None:
     if args.mine_only:
         source = json.loads((args.mine_only / "source.json").read_text())
         chart = _chart_from_source(source)
-        written = mine_run(args.mine_only, chart, args.output, seen, counts, rejections)
+        written = mine_run(args.mine_only, chart, args.output, seen, counts, rejections,
+                           gallery_dir=args.gallery, gen_index=0)
         print(f"mine-only: wrote {written} phrases; counts={counts}; rejections={rejections}")
         return
 
@@ -752,7 +859,8 @@ def main() -> None:
             try:
                 generate(chart, args.ace_url, run, args.bars)
                 separate(run, args.analysis_python)
-                written = mine_run(run, chart, args.output, seen, counts, rejections)
+                written = mine_run(run, chart, args.output, seen, counts, rejections,
+                                   gallery_dir=args.gallery, gen_index=generated)
                 generated += 1
                 elapsed = time.time() - start_time
                 print(

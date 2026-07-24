@@ -41,10 +41,8 @@ import forge as forge_mod  # noqa: E402
 from harvest import (  # noqa: E402
     TARGET_RATE,
     classify_drum,
-    conform_to_grid,
     dbfs_rms,
     load_mono,
-    measure_source_grid,
 )
 from transcribe import predict_notes  # noqa: E402
 
@@ -381,9 +379,9 @@ def quantize_event(start_s: float, end_s: float, bar_start_s: float, tick_second
     return Event(tick=tick, midi=transposed, vel=vel, dur_ticks=dur_ticks, offset_us=offset_us)
 
 
-def bar_rms(audio: np.ndarray, bar: int, bar_seconds: float) -> float:
-    a = int(bar * bar_seconds * TARGET_RATE)
-    b = int((bar + 1) * bar_seconds * TARGET_RATE)
+def window_rms(audio: np.ndarray, start_s: float, end_s: float) -> float:
+    a = max(0, int(start_s * TARGET_RATE))
+    b = int(end_s * TARGET_RATE)
     seg = audio[a:b]
     if not len(seg):
         return 0.0
@@ -543,6 +541,32 @@ def load_seen(path: Path) -> set[tuple]:
 # ---------------------------------------------------------------------------
 
 
+def measure_beat_grid(audio: np.ndarray, bpm: int) -> tuple[float, float]:
+    """Return (phase_s, measured_period_s) of the source's real beat.
+
+    Unlike harvest.measure_source_grid, the phase is estimated against the
+    MEASURED period (circular mean of beat times mod period), so the affine
+    map (t - phase) * (nominal/measured) puts every beat exactly on the grid.
+    """
+    import librosa
+
+    target_period = 60.0 / max(bpm, 1)
+    envelope = librosa.onset.onset_strength(y=audio, sr=TARGET_RATE, hop_length=256)
+    _, beat_frames = librosa.beat.beat_track(
+        onset_envelope=envelope, sr=TARGET_RATE, hop_length=256,
+        start_bpm=float(bpm), tightness=100,
+    )
+    beat_times = librosa.frames_to_time(beat_frames, sr=TARGET_RATE, hop_length=256)
+    if len(beat_times) < 4:
+        return 0.0, target_period
+    intervals = np.diff(beat_times)
+    multiples = np.maximum(1.0, np.round(intervals / target_period))
+    period = float(np.median(intervals / multiples))
+    z = np.mean(np.exp(2j * np.pi * beat_times / period))
+    phase = float(np.angle(z)) / (2 * np.pi) * period % period
+    return phase, period
+
+
 def mine_run(run: Path, chart: Chart, out_path: Path, seen: set[tuple],
              counts: dict[str, int], rejections: dict[str, int],
              gallery_dir: Path | None = None, gen_index: int = 0) -> int:
@@ -560,19 +584,28 @@ def mine_run(run: Path, chart: Chart, out_path: Path, seen: set[tuple],
     bar_seconds = 4 * 60.0 / bpm
     tick_seconds = bar_seconds / TICKS_PER_BAR
 
-    # Align the whole generation to the target grid using the drum stem.
-    phase_s, measured_period = measure_source_grid(load_mono(drum_path), bpm)
+    # Measure the generation's real beat from the drum stem, then map every
+    # transcribed event through ONE affine grid map. We never resample audio:
+    # resampling detunes pitched stems and Basic Pitch reads the files anyway,
+    # which previously left keys/melody drifting against the grid.
+    phase_s, measured_period = measure_beat_grid(load_mono(drum_path), bpm)
     stretch = (60.0 / bpm) / max(measured_period, 1e-6)
-    conform = 0.9 <= stretch <= 1.1  # skip if tempo detection is implausible
+    align_mode = "measured"
+    if not 0.87 <= stretch <= 1.15:  # beat tracking failed; trust the request
+        phase_s, stretch, align_mode = 0.0, 1.0, "nominal"
+
+    def to_grid(t: float) -> float:
+        """Source time -> grid time where bar N starts exactly at N*bar_seconds."""
+        return (t - phase_s) * stretch
+
+    def from_grid(t: float) -> float:
+        return t / stretch + phase_s
 
     def prep(name: str) -> np.ndarray | None:
         path = stems / f"{name}.wav"
         if not path.exists():
             return None
-        audio = load_mono(path)
-        if conform:
-            audio = conform_to_grid(audio, phase_s, measured_period, bpm)
-        return audio
+        return load_mono(path)
 
     prompt_hash = hashlib.sha1(chart.prompt().encode()).hexdigest()[:16]
     written = 0
@@ -611,7 +644,12 @@ def mine_run(run: Path, chart: Chart, out_path: Path, seen: set[tuple],
             rejections[f"transcribe_error:{lane}"] = rejections.get(f"transcribe_error:{lane}", 0) + 1
             print(f"  {lane} transcribe error: {error}", file=sys.stderr)
             continue
-        lane_notes[lane] = notes
+        # Map every note into grid time so all lanes share one beat reference.
+        lane_notes[lane] = [
+            LaneNote(to_grid(n.start_s), to_grid(n.end_s), n.midi, n.amplitude)
+            for n in notes
+            if to_grid(n.start_s) >= 0.0
+        ]
 
     total_bars = 0
     if lane_notes:
@@ -650,7 +688,11 @@ def mine_run(run: Path, chart: Chart, out_path: Path, seen: set[tuple],
                 if reason:
                     rejections[reason] = rejections.get(reason, 0) + 1
                     continue
-                energy = energy_norm(np.mean([bar_rms(audio, start_bar + i, bar_seconds) for i in range(bars)]))
+                energy = energy_norm(np.mean([
+                    window_rms(audio, from_grid((start_bar + i) * bar_seconds),
+                               from_grid((start_bar + i + 1) * bar_seconds))
+                    for i in range(bars)
+                ]))
                 phrase = phrase_dict(lane, bars, chart, start_bar, events, energy, prompt_hash)
                 key = dedupe_key(phrase)
                 if key in seen:
@@ -663,10 +705,17 @@ def mine_run(run: Path, chart: Chart, out_path: Path, seen: set[tuple],
                 written += 1
 
     # --- Drum lanes -------------------------------------------------------
+    align_dev_ms = None
     drums = prep("drums")
     if drums is not None and dbfs_rms(drums) >= -46.0:
-        hits = drum_hits(drums)
+        hits = [(to_grid(s), v, a) for s, v, a in drum_hits(drums) if to_grid(s) >= 0.0]
         gallery_hits = hits
+        # Alignment quality: how far grid-mapped drum onsets sit from the
+        # nearest 16th. High values mean the beat measurement is untrustworthy.
+        if hits:
+            step_s = bar_seconds / 16.0
+            devs = [abs(s - round(s / step_s) * step_s) for s, _v, _a in hits]
+            align_dev_ms = round(1000.0 * float(np.mean(devs)), 1)
         max_end = max((h[0] for h in hits), default=0.0)
         drum_bars = int(max_end // bar_seconds)
         amp_ref = max((h[2] for h in hits), default=1e-6)
@@ -712,9 +761,15 @@ def mine_run(run: Path, chart: Chart, out_path: Path, seen: set[tuple],
 
     if gallery_dir is not None and written > 0:
         local_counts = {k: counts.get(k, 0) - before[k] for k in lanes}
+        alignment = {
+            "mode": align_mode,
+            "phase_ms": round(phase_s * 1000.0, 1),
+            "stretch": round(stretch, 5),
+            "drum_dev_ms": align_dev_ms,
+        }
         try:
             _write_gallery_entry(gallery_dir, gen_index, chart, run, lane_notes,
-                                 gallery_hits, local_counts)
+                                 gallery_hits, local_counts, alignment)
         except Exception as error:  # never let the gallery break the mining loop
             print(f"  gallery render error: {error}", file=sys.stderr)
 
@@ -724,7 +779,8 @@ def mine_run(run: Path, chart: Chart, out_path: Path, seen: set[tuple],
 def _write_gallery_entry(gallery_dir: Path, gen_index: int, chart: Chart, run: Path,
                          lane_notes: dict[str, list[LaneNote]],
                          hits: list[tuple[float, str, float]],
-                         local_counts: dict[str, int]) -> None:
+                         local_counts: dict[str, int],
+                         alignment: dict | None = None) -> None:
     """Save original + rendered-symbolic audio and update the gallery manifest."""
     manifest_path = gallery_dir / "manifest.json"
     manifest = {"generations": []}
@@ -747,15 +803,27 @@ def _write_gallery_entry(gallery_dir: Path, gen_index: int, chart: Chart, run: P
         # transcode nothing; copy the original as-is so it plays untouched
         (entry / "original.wav").write_bytes(mix.read_bytes())
 
+    # Notes and hits arrive in grid time. Lock the render to exact 16ths — the
+    # smallest allowed unit — so the symbolic side never drifts off the beat.
+    step_s = (4 * 60.0 / chart.tempo_bpm) / 16.0
+
+    def q(t: float) -> float:
+        return round(t / step_s) * step_s
+
     tonal = {
-        lane: [render_mod.ToneNote(n.start_s, n.end_s, n.midi, n.amplitude) for n in notes]
+        lane: [
+            render_mod.ToneNote(q(n.start_s), q(n.start_s) + max(0.08, n.end_s - n.start_s),
+                                n.midi, n.amplitude)
+            for n in notes
+        ]
         for lane, notes in lane_notes.items()
     }
+    q_hits = [(q(s), v, a) for s, v, a in hits]
     if duration_s <= 0.0:
-        ends = [n.end_s for notes in lane_notes.values() for n in notes]
-        ends += [h[0] for h in hits]
+        ends = [n.end_s for notes in tonal.values() for n in notes]
+        ends += [h[0] for h in q_hits]
         duration_s = (max(ends) + 1.0) if ends else 4.0
-    symbolic = render_mod.render_performance(tonal, hits, duration_s)
+    symbolic = render_mod.render_performance(tonal, q_hits, duration_s)
     render_mod.write_wav(entry / "symbolic.wav", symbolic)
 
     # Keep the captured events so the symbolic side can be re-rendered later
@@ -774,6 +842,8 @@ def _write_gallery_entry(gallery_dir: Path, gen_index: int, chart: Chart, run: P
             for s, v, a in hits
         ],
         "duration_s": round(duration_s, 2),
+        "timebase": "grid",  # times are beat-aligned; bar N starts at N*bar_seconds
+        "alignment": alignment,
     }) + "\n")
 
     names = []
@@ -790,6 +860,7 @@ def _write_gallery_entry(gallery_dir: Path, gen_index: int, chart: Chart, run: P
         "seed": chart.seed,
         "index": seq,
         "duration_s": round(duration_s, 1),
+        "alignment": alignment,
         "phrases": local_counts,
         "phrase_total": sum(local_counts.values()),
         "original": f"{entry_id}/original.wav",

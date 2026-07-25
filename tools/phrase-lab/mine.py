@@ -328,6 +328,32 @@ def _emit_bass(notes: list[LaneNote], audio: np.ndarray, midi: int, start_s: flo
     notes.append(LaneNote(start_s, end_s, midi, amp))
 
 
+_BYTEDANCE = None
+
+
+def bytedance_keys_notes(path: Path) -> list[LaneNote]:
+    """High-resolution piano transcription (Kong et al.) — far more accurate
+    than Basic Pitch on piano-like material; the brief's actual recommendation."""
+    global _BYTEDANCE
+    from piano_transcription_inference import PianoTranscription, load_audio, sample_rate
+
+    if _BYTEDANCE is None:
+        try:
+            _BYTEDANCE = PianoTranscription(device="cuda")
+        except Exception:  # VRAM contention with ACE — CPU is fine at this size
+            _BYTEDANCE = PianoTranscription(device="cpu")
+    audio, _ = load_audio(str(path), sr=sample_rate, mono=True)
+    result = _BYTEDANCE.transcribe(audio, None)
+    return [
+        LaneNote(
+            float(ev["onset_time"]), float(ev["offset_time"]),
+            int(ev["midi_note"]), float(ev["velocity"]) / 127.0,
+        )
+        for ev in result["est_note_events"]
+        if ev["offset_time"] > ev["onset_time"] and 21 <= ev["midi_note"] <= 108
+    ]
+
+
 def basic_pitch_notes(path: Path, bpm: float, *, monophonic: bool, max_freq: float | None,
                       onset_threshold: float = 0.5,
                       minimum_note_length_ms: float = 90.0) -> list[LaneNote]:
@@ -722,12 +748,13 @@ def mine_run(run: Path, chart: Chart, out_path: Path, seen: set[tuple],
                 notes = pyin_bass_notes(audio)
             elif lane == "keys":
                 path = stems / f"{stem_name}.wav"
-                # More sensitive settings: comping strikes are soft and get
-                # missed at the default onset threshold (measured, not guessed:
-                # keys onset F1 was 0.39 at 0.5).
-                notes = basic_pitch_notes(path, bpm, monophonic=False, max_freq=None,
-                                          onset_threshold=0.35,
-                                          minimum_note_length_ms=70.0)
+                try:
+                    notes = bytedance_keys_notes(path)
+                except Exception as error:
+                    print(f"  bytedance fallback->basic_pitch: {error}", file=sys.stderr)
+                    notes = basic_pitch_notes(path, bpm, monophonic=False, max_freq=None,
+                                              onset_threshold=0.35,
+                                              minimum_note_length_ms=70.0)
             else:  # melody
                 path = stems / f"{stem_name}.wav"
                 notes = basic_pitch_notes(path, bpm, monophonic=True, max_freq=None)

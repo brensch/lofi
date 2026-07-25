@@ -270,7 +270,12 @@ def separate(run: Path, analysis_python: Path) -> None:
 
 
 def pyin_bass_notes(audio: np.ndarray) -> list[LaneNote]:
-    """Monophonic bass note segmentation via pYIN f0 tracking."""
+    """Monophonic bass note segmentation via pYIN f0 tracking.
+
+    Pitch tracking alone merges repeated same-pitch notes (the most common
+    bass pattern there is) into one long note, cratering onset recall. So the
+    pitch segments are additionally split at detected re-attacks.
+    """
     import librosa
 
     if len(audio) < 4096:
@@ -282,7 +287,7 @@ def pyin_bass_notes(audio: np.ndarray) -> list[LaneNote]:
         audio, fmin=fmin, fmax=fmax, sr=TARGET_RATE, frame_length=2048, hop_length=hop
     )
     times = librosa.frames_to_time(np.arange(len(f0)), sr=TARGET_RATE, hop_length=hop)
-    notes: list[LaneNote] = []
+    segments: list[tuple[int, float, float]] = []  # (midi, start_s, end_s)
     active_midi: int | None = None
     start_s = 0.0
     for i in range(len(f0)):
@@ -293,12 +298,24 @@ def pyin_bass_notes(audio: np.ndarray) -> list[LaneNote]:
                 active_midi, start_s = midi, float(times[i])
         else:
             if midi is None or abs(midi - active_midi) >= 1:
-                end_s = float(times[i])
-                _emit_bass(notes, audio, active_midi, start_s, end_s)
+                segments.append((active_midi, start_s, float(times[i])))
                 active_midi = midi
                 start_s = float(times[i]) if midi is not None else start_s
     if active_midi is not None:
-        _emit_bass(notes, audio, active_midi, start_s, float(times[-1]))
+        segments.append((active_midi, start_s, float(times[-1])))
+
+    # Split sustained same-pitch segments at re-attacks so repeated notes
+    # (root-root-root-root...) come out as separate events.
+    onsets = librosa.onset.onset_detect(
+        y=audio, sr=TARGET_RATE, hop_length=hop, backtrack=True, units="time"
+    )
+    notes: list[LaneNote] = []
+    for midi, seg_start, seg_end in segments:
+        cuts = [seg_start] + [
+            float(t) for t in onsets if seg_start + 0.06 < t < seg_end - 0.05
+        ] + [seg_end]
+        for a, b in zip(cuts, cuts[1:]):
+            _emit_bass(notes, audio, midi, a, b)
     return notes
 
 
@@ -311,13 +328,15 @@ def _emit_bass(notes: list[LaneNote], audio: np.ndarray, midi: int, start_s: flo
     notes.append(LaneNote(start_s, end_s, midi, amp))
 
 
-def basic_pitch_notes(path: Path, bpm: float, *, monophonic: bool, max_freq: float | None) -> list[LaneNote]:
+def basic_pitch_notes(path: Path, bpm: float, *, monophonic: bool, max_freq: float | None,
+                      onset_threshold: float = 0.5,
+                      minimum_note_length_ms: float = 90.0) -> list[LaneNote]:
     raw, _ = predict_notes(
         path,
         bpm,
-        onset_threshold=0.5,
+        onset_threshold=onset_threshold,
         frame_threshold=0.3,
-        minimum_note_length_ms=90.0,
+        minimum_note_length_ms=minimum_note_length_ms,
         maximum_frequency=max_freq,
         melodia_trick=True,
     )
@@ -703,7 +722,12 @@ def mine_run(run: Path, chart: Chart, out_path: Path, seen: set[tuple],
                 notes = pyin_bass_notes(audio)
             elif lane == "keys":
                 path = stems / f"{stem_name}.wav"
-                notes = basic_pitch_notes(path, bpm, monophonic=False, max_freq=None)
+                # More sensitive settings: comping strikes are soft and get
+                # missed at the default onset threshold (measured, not guessed:
+                # keys onset F1 was 0.39 at 0.5).
+                notes = basic_pitch_notes(path, bpm, monophonic=False, max_freq=None,
+                                          onset_threshold=0.35,
+                                          minimum_note_length_ms=70.0)
             else:  # melody
                 path = stems / f"{stem_name}.wav"
                 notes = basic_pitch_notes(path, bpm, monophonic=True, max_freq=None)

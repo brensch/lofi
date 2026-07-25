@@ -37,9 +37,13 @@ class ToneNote:
 
 @dataclass
 class SampleVoice:
-    """A root-tagged one-shot cut from the generation's own stem."""
+    """A root-tagged one-shot cut from the generation's own stem.
 
-    root_midi: int
+    root_midi is FRACTIONAL — the sample's true pitch including its detune in
+    cents, so repitching lands exactly on target instead of inheriting up to
+    a quarter-tone of rounding error."""
+
+    root_midi: float
     audio: np.ndarray  # mono float32
     sr: int
 

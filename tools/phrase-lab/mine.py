@@ -590,6 +590,33 @@ def load_seen(path: Path) -> set[tuple]:
 # ---------------------------------------------------------------------------
 
 
+def _fractional_root(window: np.ndarray, lane: str) -> tuple[float | None, float, float]:
+    """Return (root as FLOAT midi, confidence, pitch spread in semitones).
+
+    Rounding the root to the nearest semitone detunes every note played
+    through the sample by the rounding error (up to 50 cents) — clearly
+    audible as 'off key'. The fractional root lets the playback-rate math
+    absorb the sample's true detune exactly.
+    """
+    import librosa
+
+    duration = min(len(window), int(TARGET_RATE * 0.8))
+    if duration < 2048:
+        return None, 0.0, 99.0
+    low = lane == "bass"
+    fmin = float(librosa.note_to_hz("C1" if low else "C3"))
+    fmax = float(librosa.note_to_hz("C4" if low else "C7"))
+    f0, voiced, prob = librosa.pyin(
+        window[:duration], fmin=fmin, fmax=fmax, sr=TARGET_RATE, frame_length=2048
+    )
+    valid = np.isfinite(f0) & voiced & (prob >= 0.55)
+    if np.count_nonzero(valid) < 5:
+        return None, 0.0, 99.0
+    midis = librosa.hz_to_midi(f0[valid])
+    q1, q3 = np.percentile(midis, (25, 75))
+    return float(np.median(midis)), float(np.mean(prob[valid])), float(q3 - q1)
+
+
 def extract_tonal_bank(audio: np.ndarray, lane: str) -> list[render_mod.SampleVoice]:
     """Cut root-tagged one-shots from the lane's own stem so the render can
     play the captured notes through the source's actual instrument."""
@@ -597,7 +624,7 @@ def extract_tonal_bank(audio: np.ndarray, lane: str) -> list[render_mod.SampleVo
 
     kind = "bass_note" if lane == "bass" else "lead_note"
     window_s = 1.5 if lane == "bass" else 1.2
-    min_conf = 0.60 if lane in ("bass", "melody") else 0.68
+    min_conf = 0.62 if lane in ("bass", "melody") else 0.70
     onsets = librosa.onset.onset_detect(
         y=audio, sr=TARGET_RATE, hop_length=256, backtrack=True, units="samples"
     )
@@ -610,18 +637,20 @@ def extract_tonal_bank(audio: np.ndarray, lane: str) -> list[render_mod.SampleVo
             scored.append((float(np.max(np.abs(probe))), onset))
     scored.sort(reverse=True)
 
-    best_by_root: dict[int, tuple[float, np.ndarray]] = {}
+    best_by_root: dict[int, tuple[float, float, np.ndarray]] = {}
     for _peak, onset in scored[:12]:
         window = align_one_shot(audio[onset:onset + int(TARGET_RATE * window_s)], kind)
-        root, conf = estimate_root(window, kind)
+        root, conf, spread = _fractional_root(window, lane)
         if root is None or conf < min_conf:
             continue
-        root_midi = root + 12  # estimate_root is semitones above C0 (MIDI 12)
-        if root_midi not in best_by_root or conf > best_by_root[root_midi][0]:
-            best_by_root[root_midi] = (conf, fade_one_shot(window, kind))
+        if spread > 0.35:  # >35 cents of wobble = bleed, chord, or heavy vibrato
+            continue
+        key = int(round(root))
+        if key not in best_by_root or conf > best_by_root[key][0]:
+            best_by_root[key] = (conf, root, fade_one_shot(window, kind))
     return [
-        render_mod.SampleVoice(root_midi=r, audio=w, sr=TARGET_RATE)
-        for r, (_c, w) in sorted(best_by_root.items())
+        render_mod.SampleVoice(root_midi=root, audio=w, sr=TARGET_RATE)
+        for _k, (_c, root, w) in sorted(best_by_root.items())
     ][:6]
 
 

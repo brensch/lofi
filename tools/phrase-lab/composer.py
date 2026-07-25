@@ -331,7 +331,15 @@ def compose_keys(dials: Dials, chart, bars: int, bar_seconds: float,
 def compose_melody(dials: Dials, chart, bars: int, bar_seconds: float,
                    rng: random.Random) -> list[render_mod.ToneNote]:
     scale = SCALES[dials.mode]
-    penta = (0, 2, 4, 7, 9) if dials.mode == "major" else (0, 3, 5, 7, 10)
+    # Pentatonic subset PER MODE — the generic minor penta's b7 is a semitone
+    # clash against harmonic minor's leading tone (a real bug users heard).
+    penta_by_mode = {
+        "major": (0, 2, 4, 7, 9),
+        "dorian": (0, 3, 5, 7, 10),
+        "aeolian": (0, 3, 5, 7, 10),
+        "harmonic_minor": (0, 3, 5, 7, 8),
+    }
+    penta = penta_by_mode[dials.mode]
     contour_shapes = {
         "arch": (1, 1, 1, -1, -1, -1), "descent": (-1, -1, 1, -1, -1, -1),
         "wave": (1, -1, 1, -1, 1, -1), "question_answer": (1, 1, -1, 1, -1, -1),
